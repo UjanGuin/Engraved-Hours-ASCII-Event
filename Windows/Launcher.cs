@@ -4,11 +4,12 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-
 [assembly:AssemblyTitle("Engraved Hours Launcher")]
 [assembly:AssemblyProduct("Engraved Hours")]
 [assembly:AssemblyVersion("1.0.0.0")]
@@ -26,6 +27,7 @@ namespace EngravedHours {
             Application.Run(new Launcher());
         }
     }
+
     internal sealed class Launcher:Form {
         readonly Color paper=Color.FromArgb(237,228,209), gold=Color.FromArgb(221,180,115);
         readonly string root=AppDomain.CurrentDomain.BaseDirectory;
@@ -35,6 +37,7 @@ namespace EngravedHours {
         readonly Preferences prefs=Preferences.Load();
         Release release;
         bool downloading;
+
         public Launcher() {
             Text="Engraved Hours";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(820,494);
@@ -78,8 +81,21 @@ namespace EngravedHours {
             } catch(Exception ex){status.Text="Could not start the game. "+ex.Message;}
         }
         ComboBox Choice(int y) {
-            var c=new ComboBox{Bounds=new Rectangle(0,y,414,33),DropDownStyle=ComboBoxStyle.DropDownList};
+            var c=new ComboBox{Bounds=new Rectangle(0,y,414,35),DropDownStyle=ComboBoxStyle.DropDownList,
+                DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=33,DropDownHeight=336,IntegralHeight=false,
+                BackColor=Color.FromArgb(25,30,29),ForeColor=paper,FlatStyle=FlatStyle.Flat};
+            c.DrawItem+=DrawChoice;
             content.Controls.Add(c);return c;
+        }
+        void DrawChoice(object sender,DrawItemEventArgs e) {
+            if(e.Index<0)return;
+            var combo=(ComboBox)sender;
+            bool selected=(e.State&DrawItemState.Selected)!=0;
+            var background=selected?Color.FromArgb(76,79,68):Color.FromArgb(25,30,29);
+            using(var brush=new SolidBrush(background))e.Graphics.FillRectangle(brush,e.Bounds);
+            TextRenderer.DrawText(e.Graphics,combo.Items[e.Index].ToString(),
+                combo.Font,new Rectangle(e.Bounds.X+9,e.Bounds.Y,e.Bounds.Width-14,e.Bounds.Height),
+                selected?gold:paper,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding);
         }
         void Settings(){
             ClearPage();var m=MonitorModes.Read(Screen.FromControl(this));
@@ -95,7 +111,7 @@ namespace EngravedHours {
             size.Items.Add("Automatic · "+m.Width+" × "+m.Height);
             foreach(var s in m.Sizes)size.Items.Add(s.Width+" × "+s.Height);
             size.SelectedIndex=m.Sizes.FindIndex(s=>s.Height==prefs.Height)+1;
-            LabelAt("VSync follows the active refresh rate set in Windows.",275,40,10,Color.Silver);
+            LabelAt("VSync follows your active Windows display setting.",275,40,10,Color.FromArgb(155,161,151));
             ButtonAt("Save",0,333,195,delegate{
                 prefs.Fps=fps.SelectedIndex==0?0:rates[fps.SelectedIndex-1];
                 prefs.Height=size.SelectedIndex==0?0:m.Sizes[size.SelectedIndex-1].Height;
@@ -105,11 +121,79 @@ namespace EngravedHours {
         }
         void Notes() {
             ClearPage();LabelAt("Release notes",0,52,26,paper,true);
-            var notes=new TextBox {Bounds=new Rectangle(0,66,418,247),Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
-                BackColor=BackColor,ForeColor=paper,BorderStyle=BorderStyle.None};
-            notes.Text=release==null?"1.0.0\r\n\r\nSwept sword contact, flowing coat, seven-second dash, display settings and signed updates.":release.tag_name+"\r\n\r\n"+(release.body??"").Replace("\r","").Replace("\n","\r\n");
-            content.Controls.Add(notes);ButtonAt("Back",0,333,165,delegate{Home();});
+            var notes=new NotesText {Bounds=new Rectangle(0,67,396,246),ReadOnly=true,
+                DetectUrls=false,BorderStyle=BorderStyle.None,Multiline=true,WordWrap=true,
+                ScrollBars=RichTextBoxScrollBars.None,BackColor=BackColor,ForeColor=paper,
+                Font=new Font("Segoe UI",10.5f),HideSelection=false,ShortcutsEnabled=false};
+            string markdown=release==null
+                ?"## Engraved Hours for Windows\r\n\r\nA lone swordsman, an endless ASCII arena, and a world drawn in letters.\r\n\r\n- **Swept sword contact** with a thin blade glint and a red mark at the hit.\r\n- A coat that moves with you, plus a **seven-second dash**.\r\n- A display-aware launcher with signed updates."
+                :"# "+release.tag_name+"\r\n\r\n"+(release.body??"");
+            notes.Rtf=MarkdownRtf(markdown);
+            content.Controls.Add(notes);
+            var rail=new NotesRail{Bounds=new Rectangle(401,68,14,244)};
+            rail.ScrollRequested+=delegate(int first){notes.GoToLine(first);};
+            notes.ViewChanged+=delegate{rail.UpdateView(notes.FirstLine,notes.TotalLines,notes.VisibleLines);};
+            content.Controls.Add(rail);
+            rail.UpdateView(notes.FirstLine,notes.TotalLines,notes.VisibleLines);
+            ButtonAt("Back",0,333,165,delegate{Home();});
         }
+        static string RtfText(string value) {
+            var text=new StringBuilder();
+            foreach(char ch in value) {
+                if(ch=='\\'||ch=='{'||ch=='}')text.Append('\\').Append(ch);
+                else if(ch=='\t')text.Append("\\tab ");
+                else if(ch>=32&&ch<=126)text.Append(ch);
+                else text.Append("\\u").Append(unchecked((short)ch)).Append('?');
+            }
+            return text.ToString();
+        }
+        static readonly Regex Inline=new Regex(@"(\*\*[^*\r\n]+\*\*|(?<!\*)\*[^*\r\n]+\*|\x60[^\x60\r\n]+\x60|~~[^~\r\n]+~~|\[[^\]\r\n]+\]\([^\s)]+\))",RegexOptions.Compiled);
+        string InlineRtf(string line) {
+            var result=new StringBuilder();int cursor=0;
+            foreach(Match match in Inline.Matches(line)) {
+                result.Append(RtfText(line.Substring(cursor,match.Index-cursor)));
+                string token=match.Value,body=token;
+                string style="";
+                if(token.StartsWith("**")){body=token.Substring(2,token.Length-4);style="\\b ";}
+                else if(token.StartsWith("*")){body=token.Substring(1,token.Length-2);style="\\i ";}
+                else if(token.StartsWith("~~")){body=token.Substring(2,token.Length-4);style="\\strike ";}
+                else if(token.StartsWith("\x60")){body=token.Substring(1,token.Length-2);style="\\f1\\highlight3\\cf2 ";}
+                else if(token.StartsWith("[")){int close=token.IndexOf("](",StringComparison.Ordinal);body=token.Substring(1,close-1);style="\\ul\\cf2 ";}
+                result.Append("{").Append(style).Append(RtfText(body)).Append("}");
+                cursor=match.Index+match.Length;
+            }
+            result.Append(RtfText(line.Substring(cursor)));
+            return result.ToString();
+        }
+        string MarkdownRtf(string markdown) {
+            var rtf=new StringBuilder(@"{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}{\f1 Consolas;}}{\colortbl;\red237\green228\blue209;\red221\green180\blue115;\red28\green33\blue31;}\viewkind4\uc1\pard\f0\fs21\cf1 ");
+            foreach(string original in (markdown??"").Replace("\r","").Split('\n')) {
+                string line=original.TrimEnd();
+                if(line.Length==0){rtf.Append("\\par\\sa120 ");continue;}
+                string heading="";
+                int level=0;while(level<line.Length&&line[level]=='#')level++;
+                if(level>0&&level<line.Length&&line[level]==' ')heading=line.Substring(level+1);
+                bool bullet=line.StartsWith("- ")||line.StartsWith("* ");
+                if(heading.Length>0) {
+                    int size=heading=="Release notes"?30:(level==1?25:22);
+                    rtf.Append("\\par\\sb160\\sa90\\keepn\\b\\fs").Append(size).Append(' ').Append(InlineRtf(heading)).Append("\\b0\\fs21\\cf1 ");
+                } else if(bullet) {
+                    rtf.Append("\\par\\li260\\fi-200\\sa75 ").Append(RtfText("• ")).Append(InlineRtf(line.Substring(2)));
+                } else {
+                    rtf.Append("\\par\\sa85 ").Append(InlineRtf(line));
+                }
+            }
+            rtf.Append("\\par}");return rtf.ToString();
+        }
+        static string PlainNotes(string markdown) {
+            string text=(markdown??"").Replace("\r","");
+            text=Regex.Replace(text,@"^#{1,6}\s*","",RegexOptions.Multiline);
+            text=Regex.Replace(text,@"^\s*[-*+]\s+","• ",RegexOptions.Multiline);
+            text=Regex.Replace(text,@"\[([^\]]+)\]\([^)]+\)","$1");
+            text=Regex.Replace(text,@"\*\*|__|~~|\*|_|\x60","");
+            return text.Trim();
+        }
+
         async Task Check() {
             status.Text="Checking for updates…";
             try{
@@ -119,7 +203,7 @@ namespace EngravedHours {
                 if(!Version.TryParse(release.tag_name.TrimStart('v'),out next))throw new InvalidDataException("Unrecognized release version.");
                 if(next<=Program.InstalledVersion){status.Text="Up to date · "+release.tag_name;return;}
                 Notes();status.Text="Update available · "+release.tag_name;
-                if(MessageBox.Show(this,"Download and install "+release.tag_name+"?\n\n"+release.body,Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+                if(MessageBox.Show(this,"Download and install "+release.tag_name+"?\n\n"+PlainNotes(release.body),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
                 downloading=true;content.Enabled=false;
                 var progress=new Progress<int>(n=>{if(!IsDisposed)status.Text="Downloading update · "+n+"%";});
                 var installer=await Updates.Download(release,progress,lifetime.Token);
@@ -129,6 +213,60 @@ namespace EngravedHours {
             }catch(OperationCanceledException){if(!IsDisposed)status.Text="Update check timed out. You can still play.";}
             catch(Exception ex){if(!IsDisposed)status.Text="Update unavailable. "+ex.Message;}
             finally{if(!IsDisposed){downloading=false;content.Enabled=true;}}
+        }
+    }
+
+    internal sealed class NotesText:RichTextBox {
+        private const int EM_LINESCROLL=0x00B6,EM_GETLINECOUNT=0x00BA,EM_GETFIRSTVISIBLELINE=0x00CE;
+        [System.Runtime.InteropServices.DllImport("user32.dll")]private static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
+        public event EventHandler ViewChanged;
+        public int FirstLine{get{return SendMessage(Handle,EM_GETFIRSTVISIBLELINE,IntPtr.Zero,IntPtr.Zero).ToInt32();}}
+        public int TotalLines{get{return Math.Max(1,SendMessage(Handle,EM_GETLINECOUNT,IntPtr.Zero,IntPtr.Zero).ToInt32());}}
+        public int VisibleLines{get{return Math.Max(1,ClientSize.Height/Math.Max(1,Font.Height));}}
+        public void GoToLine(int line){SendMessage(Handle,EM_LINESCROLL,IntPtr.Zero,(IntPtr)(line-FirstLine));RaiseView();}
+        protected override void OnVScroll(EventArgs e){base.OnVScroll(e);RaiseView();}
+        protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);RaiseView();}
+        protected override void OnKeyUp(KeyEventArgs e){base.OnKeyUp(e);RaiseView();}
+        protected override void OnResize(EventArgs e){base.OnResize(e);RaiseView();}
+        private void RaiseView(){var handler=ViewChanged;if(handler!=null)handler(this,EventArgs.Empty);}
+    }
+
+    internal sealed class NotesRail:Control {
+        public event Action<int> ScrollRequested;
+        private int first,total=1,visible=1,dragOffset=-1;
+        private Rectangle thumb;
+        private readonly Color track=Color.FromArgb(34,40,38),handle=Color.FromArgb(94,103,96);
+        public NotesRail(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);Cursor=Cursors.Hand;}
+        public void UpdateView(int current,int count,int page){first=current;total=Math.Max(1,count);visible=Math.Max(1,page);Visible=total>visible;Invalidate();}
+        private int MaxFirst{get{return Math.Max(0,total-visible);}}
+
+        protected override void OnPaint(PaintEventArgs e){
+            base.OnPaint(e);e.Graphics.Clear(Color.FromArgb(19,22,22));
+            var area=new Rectangle(4,3,6,Math.Max(1,Height-6));
+            using(var b=new SolidBrush(track))e.Graphics.FillRectangle(b,area);
+            int h=Math.Max(27,(int)((double)visible/total*area.Height));
+            int y=area.Y+(MaxFirst==0?0:(area.Height-h)*first/MaxFirst);
+            thumb=new Rectangle(3,y,8,Math.Min(area.Height,h));
+            using(var b=new SolidBrush(hover?Color.FromArgb(155,151,130):handle))e.Graphics.FillRectangle(b,thumb);
+        }
+        private bool hover;
+        protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
+        protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+
+        protected override void OnMouseDown(MouseEventArgs e){
+            base.OnMouseDown(e);if(e.Button!=MouseButtons.Left)return;
+            Capture=true;
+            if(thumb.Contains(e.Location)){dragOffset=e.Y-thumb.Y;return;}
+            Jump(e.Y);
+        }
+        protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(dragOffset>=0)Jump(e.Y-dragOffset+thumb.Height/2);}
+        protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);dragOffset=-1;Capture=false;}
+
+        private void Jump(int y){
+            int trackHeight=Math.Max(1,Height-6),thumbHeight=thumb.Height;
+            int top=Math.Max(0,Math.Min(trackHeight-thumbHeight,y-3-thumbHeight/2));
+            int line=MaxFirst==0?0:(int)Math.Round((double)top*MaxFirst/Math.Max(1,trackHeight-thumbHeight));
+            var handler=ScrollRequested;if(handler!=null)handler(line);
         }
     }
 }

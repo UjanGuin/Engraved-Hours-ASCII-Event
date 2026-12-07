@@ -14,7 +14,7 @@ Setup detects the monitor's current resolution, active refresh rate, and highest
 
 The launcher checks GitHub Releases when it opens. When a newer release is available, it shows the notes and asks before downloading. It verifies the installer against the current publisher’s signing key before starting the update. The game can also be launched offline.
 
-The Windows builds use a self-signed publisher certificate. Windows may display an unknown-publisher or SmartScreen prompt. The portable package includes the public certificate. The v1.0.0 signing certificate thumbprint is `446F9F366BAEDA6BF9A2CAEF99099C7F1D647543`.
+The Windows builds use a self-signed publisher certificate. Windows may display an unknown-publisher or SmartScreen prompt. The portable package includes the public certificate. Verify downloaded files against `release/SHA256SUMS.txt`.
 
 ## Controls
 
@@ -43,6 +43,10 @@ The sword needs time to wind up and travel. A moving opponent can escape its pat
 
 ## Build from source
 
-Open `Game/project.godot` with **Godot 4.5.1**. The arena can be tested with `godot --headless --path Game -- --arena-test`.
+Open `Game/project.godot` with **Godot 4.5.1**. Run the built-in game checks with `godot --headless --path Game -- --arena-test`.
 
 For a Windows release, install the Godot Windows export template, Inno Setup 6, Windows SDK SignTool, rcedit and the .NET Framework 4.x C# compiler. Run `Windows/Build.ps1` with the paths to these tools and a code-signing certificate in the current user's Personal store. The script creates the installer, portable ZIP, detached update signature and SHA-256 checksums under `release`. Publish the installer and its matching signature together. Existing launchers verify updates using the same signing key.
+
+## License
+
+The source code is available under the [MIT License](LICENSE).

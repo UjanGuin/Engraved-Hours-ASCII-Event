@@ -1,8 +1,9 @@
 #define Product "Engraved Hours"
+#define AppVersion GetEnv("ENGRAVED_HOURS_VERSION")
 [Setup]
 AppId={{6ACA6677-1CC5-4206-BE5C-D3BD9EC87BD8}
 AppName={#Product}
-AppVersion=1.0.0
+AppVersion={#AppVersion}
 AppPublisher=UjanGuin
 AppPublisherURL=https://github.com/UjanGuin/Engraved-Hours-ASCII-Event
 DefaultDirName={localappdata}\Programs\Engraved Hours

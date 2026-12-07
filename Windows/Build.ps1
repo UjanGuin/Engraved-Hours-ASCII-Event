@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$Iscc,
     [Parameter(Mandatory)][string]$SignTool,
     [Parameter(Mandatory)][string]$RcEdit,
-    [Parameter(Mandatory)][string]$SigningThumbprint
+    [Parameter(Mandatory)][string]$SigningThumbprint,
+    [string]$Version = '1.1.0'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -21,21 +22,37 @@ function SignFile([string]$path) {
 $certificate = Get-Item "Cert:\CurrentUser\My\$SigningThumbprint"
 if (-not $certificate.HasPrivateKey) { throw 'A publisher certificate with a private key is required.' }
 $game = Join-Path $app 'EngravedHours.exe'
-Run $Godot @('--headless','--editor','--import','--path',(Join-Path $repo 'Game'))
-Run $Godot @('--headless','--quiet','--path',(Join-Path $repo 'Game'),'--export-release','Windows Desktop',$game)
-Run $RcEdit @($game,'--set-icon',(Join-Path $PSScriptRoot 'Hourglass.ico'),'--set-version-string','ProductName','Engraved Hours','--set-version-string','FileDescription','Engraved Hours','--set-product-version','1.0.0.0','--set-file-version','1.0.0.0')
+$versionParts = $Version.Split('.')
+if ($versionParts.Count -ne 3 -or $versionParts.Where({$_ -notmatch '^\d+$'}).Count -gt 0) { throw 'Version must look like 1.1.0.' }
+$fileVersion = $Version + '.0'
+$projectFile = Join-Path $repo 'Game/project.godot'
+$originalProject = [IO.File]::ReadAllText($projectFile)
+try {
+    $updatedProject = [regex]::new('config/version="[^"]+"').Replace($originalProject,('config/version="'+$Version+'"'),1)
+    [IO.File]::WriteAllText($projectFile,$updatedProject)
+    Run $Godot @('--headless','--editor','--import','--path',(Join-Path $repo 'Game'))
+    Run $Godot @('--headless','--quiet','--path',(Join-Path $repo 'Game'),'--export-release','Windows Desktop',$game)
+} finally { [IO.File]::WriteAllText($projectFile,$originalProject) }
+Run $RcEdit @($game,'--set-icon',(Join-Path $PSScriptRoot 'Hourglass.ico'),'--set-version-string','ProductName','Engraved Hours','--set-version-string','FileDescription','Engraved Hours','--set-product-version',$fileVersion,'--set-file-version',$fileVersion)
 SignFile $game
 Copy-Item (Join-Path $repo 'Game/Godot-licenses.txt') $app
+Copy-Item (Join-Path $repo 'LICENSE') $app
 Copy-Item "$PSScriptRoot/*.cs","$PSScriptRoot/Hourglass.ico","$PSScriptRoot/launcher.manifest","$PSScriptRoot/cover.jpg" $stage
 Push-Location $stage
 try {
+    $launcherSource = Join-Path $stage 'Launcher.cs'
+    $launcherCode = [IO.File]::ReadAllText($launcherSource).Replace('AssemblyVersion("1.0.0.0")',('AssemblyVersion("'+$fileVersion+'")')).Replace('AssemblyFileVersion("1.0.0.0")',('AssemblyFileVersion("'+$fileVersion+'")'))
+    [IO.File]::WriteAllText($launcherSource,$launcherCode)
     Run "$env:windir/Microsoft.NET/Framework64/v4.0.30319/csc.exe" @('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/out:EngravedHoursLauncher.exe','/win32icon:Hourglass.ico','/win32manifest:launcher.manifest','/resource:cover.jpg,cover.jpg','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll','Launcher.cs','Updates.cs','Display.cs')
     SignFile (Join-Path $stage 'EngravedHoursLauncher.exe')
     Copy-Item 'EngravedHoursLauncher.exe' $app
 } finally { Pop-Location }
 Export-Certificate -Cert $certificate -FilePath (Join-Path $app 'EngravedHours-Publisher.cer') -Force | Out-Null
-$innoSigner = '/SEHRelease=$q' + $SignTool + '$q sign /fd SHA256 /sha1 ' + $SigningThumbprint + ' $f'
-Run $Iscc @('/Qp',$innoSigner,(Join-Path $PSScriptRoot 'setup.iss'))
+$env:ENGRAVED_HOURS_VERSION = $Version
+try {
+    $innoSigner = '/SEHRelease=$q' + $SignTool + '$q sign /fd SHA256 /sha1 ' + $SigningThumbprint + ' $f'
+    Run $Iscc @('/Qp',$innoSigner,(Join-Path $PSScriptRoot 'setup.iss'))
+} finally { Remove-Item Env:ENGRAVED_HOURS_VERSION -ErrorAction SilentlyContinue }
 $setup = Join-Path $out 'EngravedHours-Setup.exe'
 $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($certificate)
 $stream = [IO.File]::OpenRead($setup)
