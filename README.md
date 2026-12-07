@@ -47,6 +47,8 @@ Open `Game/project.godot` with **Godot 4.5.1**. Run the built-in game checks wit
 
 For a Windows release, install the Godot Windows export template, Inno Setup 6, Windows SDK SignTool, rcedit and the .NET Framework 4.x C# compiler. Run `Windows/Build.ps1` with the paths to these tools and a code-signing certificate in the current user's Personal store. The script creates the installer, portable ZIP, detached update signature and SHA-256 checksums under `release`. Publish the installer and its matching signature together. Existing launchers verify updates using the same signing key.
 
+Release builds reuse one persistent self-signed publisher certificate. Its public certificate is `Windows/EngravedHours-Publisher.cer`; its thumbprint is `446F9F366BAEDA6BF9A2CAEF99099C7F1D647543`. Keep the matching private key in the Windows `CurrentUser\My` certificate store and back it up securely. The build script is pinned to this certificate and stops if the original private key is missing; it does not create a replacement. Never commit the private key to GitHub. The certificate expires on December 7, 2029.
+
 ## License
 
 The source code is available under the [MIT License](LICENSE).

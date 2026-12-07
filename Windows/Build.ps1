@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Iscc,
     [Parameter(Mandatory)][string]$SignTool,
     [Parameter(Mandatory)][string]$RcEdit,
-    [Parameter(Mandatory)][string]$SigningThumbprint,
+    [string]$SigningThumbprint = '446F9F366BAEDA6BF9A2CAEF99099C7F1D647543',
     [string]$Version = '1.1.0'
 )
 $ErrorActionPreference = 'Stop'
@@ -19,8 +19,16 @@ function Run([string]$file,[string[]]$arguments) {
 function SignFile([string]$path) {
     Run $SignTool @('sign','/fd','SHA256','/sha1',$SigningThumbprint,$path)
 }
-$certificate = Get-Item "Cert:\CurrentUser\My\$SigningThumbprint"
-if (-not $certificate.HasPrivateKey) { throw 'A publisher certificate with a private key is required.' }
+$publisherThumbprint = '446F9F366BAEDA6BF9A2CAEF99099C7F1D647543'
+if ($SigningThumbprint -ne $publisherThumbprint) {
+    throw 'This project is pinned to its existing publisher certificate. Do not replace it for a routine release.'
+}
+$publicCertificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new((Join-Path $PSScriptRoot 'EngravedHours-Publisher.cer'))
+if ($publicCertificate.Thumbprint -ne $publisherThumbprint) { throw 'The checked-in public publisher certificate does not match the pinned thumbprint.' }
+$certificate = Get-Item "Cert:\CurrentUser\My\$publisherThumbprint" -ErrorAction SilentlyContinue
+if (-not $certificate -or -not $certificate.HasPrivateKey) {
+    throw 'The persistent publisher certificate is missing its private key. Restore the original certificate with its private key to CurrentUser\My; do not create a replacement.'
+}
 $game = Join-Path $app 'EngravedHours.exe'
 $versionParts = $Version.Split('.')
 if ($versionParts.Count -ne 3 -or $versionParts.Where({$_ -notmatch '^\d+$'}).Count -gt 0) { throw 'Version must look like 1.1.0.' }
