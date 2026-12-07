@@ -1,0 +1,48 @@
+# Engraved Hours
+
+A lone swordsman, an endless dark arena, and a world drawn in letters. Read an attacker's windup, cut across its path, and spend the coins you earn on protection or a pistol.
+
+![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
+
+## Play on Windows
+
+[Download the Windows installer](https://github.com/UjanGuin/Engraved-Hours-ASCII-Event/releases/latest/download/EngravedHours-Setup.exe) or [get the portable ZIP](https://github.com/UjanGuin/Engraved-Hours-ASCII-Event/releases/latest/download/EngravedHours-Windows-x64.zip).
+
+Run the installer, then open **Engraved Hours** from Start and choose **Play**. For the portable edition, extract the entire ZIP and run **EngravedHoursLauncher.exe**.
+
+Setup detects the monitor's current resolution, active refresh rate, and highest supported refresh rate at that resolution. The launcher’s **Display settings** lets you lower the frame-rate limit and render resolution. VSync follows the refresh rate selected in Windows. Actual frame rate depends on the hardware.
+
+The launcher checks GitHub Releases when it opens. When a newer release is available, it shows the notes and asks before downloading. It verifies the installer against the current publisher’s signing key before starting the update. The game can also be launched offline.
+
+The Windows builds use a self-signed publisher certificate. Windows may display an unknown-publisher or SmartScreen prompt. The portable package includes the public certificate. The v1.0.0 signing certificate thumbprint is `446F9F366BAEDA6BF9A2CAEF99099C7F1D647543`.
+
+## Controls
+
+| Action | Control |
+| --- | --- |
+| Move | W A S D |
+| Attack with the equipped weapon | Left mouse button |
+| Dash | Space, once every 7 seconds |
+| Switch between owned weapons | P |
+| Fire the purchased pistol directly | F |
+| Activate a stored shield | Right mouse button |
+| Camouflage | Stand still and hold G |
+| Zoom | Mouse wheel |
+| Pause | Esc |
+
+The sword needs time to wind up and travel. A moving opponent can escape its path. A successful cut briefly checks the swing, pushes the opponent back, and leaves a small red drop at the contact point. The coat hem follows changes in speed and direction.
+
+![A sword cut making contact with an attacker in the ASCII arena](docs/contact.jpg)
+
+## Survive a run
+
+- Defeating stronger attackers earns more score and coins. Power returns after a break from damage.
+- Walk over a shield with **6 coins** to collect it. You can store several. An activated shield lasts for **three hits or seven seconds**, whichever comes first.
+- The arena has **one pistol**, about **33 seconds of uninterrupted movement to the right of spawn**. It costs **25 coins** and comes with **20 rounds**. When empty, find an ammo box to buy **10 rounds for 6 coins**.
+- Camouflage lasts up to **three seconds** and recharges in **45 seconds**. Moving or attacking reveals you.
+
+## Build from source
+
+Open `Game/project.godot` with **Godot 4.5.1**. The arena can be tested with `godot --headless --path Game -- --arena-test`.
+
+For a Windows release, install the Godot Windows export template, Inno Setup 6, Windows SDK SignTool, rcedit and the .NET Framework 4.x C# compiler. Run `Windows/Build.ps1` with the paths to these tools and a code-signing certificate in the current user's Personal store. The script creates the installer, portable ZIP, detached update signature and SHA-256 checksums under `release`. Publish the installer and its matching signature together. Existing launchers verify updates using the same signing key.

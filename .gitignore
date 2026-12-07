@@ -1,0 +1,9 @@
+/release/
+/dist/
+/*.mp4
+/*.html
+/*.zip
+**/.godot/
+*.pfx
+*.p12
+*.tmp

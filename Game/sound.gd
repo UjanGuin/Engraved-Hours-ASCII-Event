@@ -1,0 +1,51 @@
+extends Node
+var sounds:= {}
+var players: Array[AudioStreamPlayer] = []
+var cursor:= 0
+var enabled:= true
+
+func _ready():
+	for i in 6:
+		var player:= AudioStreamPlayer.new()
+		add_child(player)
+		players.append(player)
+	make("bell", 174.6, 2.65, 0.45)
+	make("step", 83.0, 0.09, 0.14)
+	make("blade", 310.0, 0.17, 0.27)
+	make("parry", 1030.0, 0.42, 0.27)
+	make("hurt",119.,.16,.24)
+	make("strike", 75.0, 0.25, 0.37)
+	make("ready", 261.6, 0.24, 0.19)
+	make("feint", 156.0, 0.24, 0.21)
+	make("paper", 510.0, 0.12, 0.13)
+	make("dodge", 143.0, 0.18, 0.2)
+	make("found", 392.0, 0.63, 0.25)
+
+func make(key: String, hz: float, dur: float, amp: float):
+	var rate:= 22050
+	var count:= int(rate * dur)
+	var data:= PackedByteArray()
+	data.resize(count * 2)
+	var rng:= RandomNumberGenerator.new()
+	rng.seed = 98
+	for i in count:
+		var t:= float(i) / rate
+		var env:= minf(1.0, t / 0.008) * exp(-5.0 * t / dur) * minf(1.0, (dur - t) / 0.025)
+		var phase:= TAU * hz * t
+		var v:= sin(phase) * 0.58 + sin(phase * 2.401) * 0.24 + sin(phase * 3.91) * 0.18
+		if key in ["step", "paper", "blade", "dodge", "strike"]:
+			v = v * 0.25 + rng.randf_range( - 0.75, 0.75)
+		data.encode_s16(i * 2, int(clampf(v * env * amp, -1, 1) * 32767))
+	var stream:= AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.data = data
+	sounds[key] = stream
+
+func play(key: String, pitch:= 1.0):
+	if not enabled or not sounds.has(key): return
+	var player:= players[cursor]
+	cursor = (cursor + 1) % players.size()
+	player.stream = sounds[key]
+	player.pitch_scale = pitch
+	player.play()
