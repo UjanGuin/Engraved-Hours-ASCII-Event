@@ -2,6 +2,9 @@
 
 A lone swordsman, an endless dark arena, and a world drawn in letters. Read an attacker's windup, cut across its path, and spend the coins you earn on protection or a pistol.
 
+- **Practice** keeps the original endless arena.
+- **Face the Truth** follows a swordsman into the palace to rescue Lini. Defeat the gate guards, survive the courtyard, and face the demon king at the mansion.
+
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
 
 ## Play on Windows
@@ -27,6 +30,7 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 | Fire the purchased pistol directly | F |
 | Activate a stored shield | Right mouse button |
 | Camouflage | Stand still and hold G |
+| Open the map once per run | M |
 | Zoom | Mouse wheel |
 | Pause | Esc |
 

@@ -2,6 +2,8 @@ extends "res://world_view.gd"
 
 const Fighter = preload("res://arena/fighter.gd")
 const Overlay = preload("res://arena/hud.gd")
+const Story = preload("res://arena/palace_story.gd")
+const RunMap = preload("res://arena/run_map.gd")
 const VITALS = [24, 48, 96]
 const TINT = [Color("#bc6959"), Color("#cf8557"), Color("#dfb174")]
 const PITCH = Vector3(7.8, 6.7, 15.5)
@@ -58,6 +60,10 @@ var guard_ring: MeshInstance3D
 var best:= 0
 var run_rng:= RandomNumberGenerator.new()
 var in_test:= false
+var story := Story.new()
+var story_run := false
+var map_seen := false
+var boss_shield_hits := 0
 
 func _ready():
 	var args:= OS.get_cmdline_user_args()
@@ -121,6 +127,8 @@ func setup_cast():
 		street.part(pickup, "box", Vector3(0, 0.89, - 0.1), Vector3(0.33, 0.05, 0.035), edge)
 		shops.append(pickup)
 		cells.append(Vector2i.ZERO)
+	street.add_child(story)
+	story.setup(self)
 
 func ring_mesh(inner: float, outer: float, arc: float, tint: Color) -> MeshInstance3D:
 	var mesh:= ImmediateMesh.new()
@@ -150,6 +158,8 @@ func title_screen():
 	guard_ring.hide()
 	Cut.reset(hero)
 	clean_foes()
+	story_run = false
+	story.reset(false)
 	ui.clear_screen()
 	ui.layer = Control.new()
 	ui.stretch(ui.layer, ui)
@@ -158,13 +168,13 @@ func title_screen():
 	ui.gradient(panel, Color("#040608"), Color("#04060800"), true)
 	var stack:= VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 15)
-	ui.anchored(stack, ui.layer, 0, 0.5, 0, 0.5, 64, -155, 500, 205)
+	ui.anchored(stack, ui.layer, 0, 0.5, 0, 0.5, 64, -230, 550, 250)
 	stack.add_child(ui.text("Engraved Hours", 80, ui.PALE, ui.serif))
-	stack.add_child(ui.text("Survive the attackers.", 24, ui.PALE))
-	stack.add_child(ui.text("Stand still and hold G to hide for 3 seconds.\nCamouflage recharges in 45 seconds.\nWalk over a shield to buy it for 6 coins.\nRight-click to block up to 3 hits in 7 seconds.\nLeft-click to attack. P switches weapons.\nSpace dashes every 7 seconds. Find the pistol east of spawn.", 19, ui.MUTE, ui.normal, true))
+	stack.add_child(ui.text("Find Lini at the palace, or see how long you can survive.", 20, ui.MUTE, ui.normal, true))
 	var buttons:= ui.vbox(stack, 8)
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	ui.button(buttons, "Play     →", begin, true)
+	ui.button(buttons, "Face the Truth     →", begin.bind(true), true)
+	ui.button(buttons, "Practice", begin)
 	ui.button(buttons, "Quit", func(): get_tree().quit())
 	camera_view(1.0, true)
 	hud.queue_redraw()
@@ -173,7 +183,7 @@ func clean_foes():
 	for f in foes: f.body.queue_free()
 	foes.clear()
 
-func begin():
+func begin(with_story := false):
 	dash_left=0.
 	dash_cooldown=0.
 	effects.clear()
@@ -183,6 +193,9 @@ func begin():
 	ui.clear_screen()
 	clean_foes()
 	mode = "run"
+	story_run = with_story
+	map_seen = false
+	boss_shield_hits = 0
 	score = 0
 	kills = 0
 	coins = 0
@@ -197,17 +210,23 @@ func begin():
 	timer = 0.0
 	spawn_in = 0.7
 	swing = 0.0
+	hit_pause = 0.0
 	zoom = 5.75
 	map_origin = Vector2i.ZERO
 	exhausted.clear()
 	hero.position = Vector3.ZERO
+	last_seen = hero.position
 	last_shop = Vector2i(2147483647, 0)
 	facing = Vector3.FORWARD
 	guard_ring.hide()
 	Cut.reset(hero)
 	reveal()
+	face(hero, story.forward if story_run else facing, 1.0)
+	if story_run: facing = story.forward
+	story.reset(story_run)
 	update_shops()
-	message("Left-click to swing your sword.", 3.2)
+	if story_run: message("", 0.0)
+	else: message("Left-click to swing your sword.", 3.2)
 	camera_view(1.0, true)
 
 func message(value: String, duration:= 1.3):
@@ -222,14 +241,20 @@ func camera_view(dt: float, snap:= false):
 	if mode == "title": focus = hero.position + Vector3(-1.26, 1.15, 0.48)
 	var k:= 1.0 - exp( - dt * 10.0)
 	camera_at = focus if snap else camera_at.lerp(focus, k)
-	camera.size = zoom if snap else lerpf(camera.size, zoom, k)
+	var target_zoom := zoom
+	if story_run:
+		var at := story.route(hero.position + story.origin())
+		if not story.inside and at.distance_to(Story.GATE) < 14.0: target_zoom = maxf(zoom, 8.6)
+		elif is_instance_valid(story.lini) or (story.king != null and hero.position.distance_to(story.king.body.position) < 9.0): target_zoom = maxf(zoom, 9.2)
+		elif at.distance_to(Story.DOOR) < 14.0: target_zoom = maxf(zoom, 8.6)
+	camera.size = target_zoom if snap else lerpf(camera.size, target_zoom, k)
 	camera.position = camera_at + PITCH
 	camera.look_at(camera_at, Vector3.UP)
 	engraving.set_shader_parameter("cell", clampf(56.0 / camera.size, 6.0, 19.0))
 
-func add_foe(tier: int, p: Vector3):
+func add_foe(tier: int, p: Vector3, scale_override := 0.0):
 	var actor:= street.person(TINT[tier], tier == 2, true)
-	actor.scale = Vector3.ONE * [0.79, 0.94, 1.12][tier]
+	actor.scale = Vector3.ONE * (scale_override if scale_override > 0.0 else [0.79, 0.94, 1.12][tier])
 	if tier > 0:
 		street.part(actor.get_node("Body"), "box", Vector3(0, 1.52, - 0.26), Vector3(0.44, 0.45, 0.05), TINT[tier].lightened(0.22))
 	var outward: Vector3 = (p - hero.position).normalized()
@@ -271,7 +296,9 @@ func move_fighter(actor: Node3D, motion: Vector3):
 			if contact < first:
 				first = contact
 				normal = (offset + motion * first).normalized()
-		actor.position += motion * first
+		var next := actor.position + motion * first
+		if story_run: next = story.limit_motion(actor.position, next, BODY_RADIUS * actor.scale.x + .44)
+		actor.position = next
 		if first == 1.0: return
 		motion = (motion * (1.0 - first)).slide(normal)
 
@@ -287,7 +314,9 @@ func spawn_wave():
 		elif budget >= 5: tier = 1
 		var cost: int = 1 << tier
 		var a: float = angle + i * 0.74
-		add_foe(tier, hero.position + Vector3(cos(a), 0, sin(a)) * run_rng.randf_range(7.0, 9.0))
+		var spawn := hero.position + Vector3(cos(a), 0, sin(a)) * run_rng.randf_range(7.0, 9.0)
+		if story_run: spawn = story.limit_motion(hero.position, spawn, 1.1)
+		add_foe(tier, spawn)
 		budget -= cost
 	wave += 1
 
@@ -383,6 +412,7 @@ func reward(f):
 	message("+%d score     +%d coins" % [value, int(value / 12)])
 	f.body.queue_free()
 	foes.erase(f)
+	if story_run: story.defeated(f.role)
 
 func set_ink(t: float):
 	coat.cloth.set_shader_parameter("fade",t)
@@ -421,6 +451,7 @@ func stealth(dir: Vector3, dt: float):
 		cooldown_left = CAMOUFLAGE_COOLDOWN
 		last_seen = hero.position
 		for f in foes:
+			if f.role == "king": continue
 			f.windup = false
 			f.delay = maxf(0.7, f.delay)
 
@@ -431,18 +462,22 @@ func activate_shield():
 		return
 	stored_shields -= 1
 	shield = SHIELD_HITS
+	boss_shield_hits = 0
 	shield_left = SHIELD_SECONDS
 	guard_ring.show()
 	audio.play("parry")
 	message("Shield active • 7 seconds")
 
-func receive_damage(value: int):
+func receive_damage(value: float, from_king := false):
 	if hidden_now or mode != "run": return
 	if shield > 0:
 		shield -= 1
+		if from_king:
+			boss_shield_hits += 1
+			if boss_shield_hits >= 2: shield = 0
 		if shield == 0: shield_left = 0.0
 		guard_ring.visible = shield > 0
-		message("Shield absorbed a hit")
+		message("The king broke your shield" if from_king and shield == 0 else "Shield absorbed a hit")
 		audio.play("parry")
 		return
 	power = maxf(0.0, power - value)
@@ -451,6 +486,10 @@ func receive_damage(value: int):
 	if power <= 0.0: finish_run()
 
 func enemy_turn(f, dt: float):
+	if f.role == "king":
+		king_turn(f, dt)
+		return
+	if f.role == "guard" and not story.guards_awake: return
 	if f.cut_time>0.:
 		var phase:float=1.-f.cut_time/Cut.DURATION
 		Cut.apply_pose(f.body,phase)
@@ -499,6 +538,63 @@ func enemy_turn(f, dt: float):
 		f.delay = 0.5 + f.tier * 0.12
 		audio.play("ready", 0.84 + f.tier * 0.11)
 
+func king_turn(f, dt: float):
+	var delta: Vector3 = hero.position - f.body.position
+	var distance := delta.length()
+	f.delay -= dt
+	if f.cut_time > 0.0:
+		var previous_tip: Vector3 = f.body.get_node("Body/SwordArm/Sword").to_global(Vector3.UP * 1.83)
+		f.cut_time = maxf(0.0, f.cut_time - dt)
+		var phase: float = 1.0 - f.cut_time / Cut.DURATION
+		Cut.apply_pose(f.body, phase)
+		if phase >= Cut.CUT_START and phase <= Cut.CUT_END:
+			var tip: Vector3 = f.body.get_node("Body/SwordArm/Sword").to_global(Vector3.UP * 1.83)
+			effects.streak(previous_tip, tip)
+		if not f.landed and phase >= .52:
+			f.landed = true
+			story.danger.hide()
+			if not hidden_now and distance <= Story.BOSS_RANGE and f.aim.dot(delta.normalized()) >= cos(Story.BOSS_ARC * .5):
+				if shield == 0: effects.mark(hero.position + Vector3.UP * 1.05, f.aim)
+				receive_damage(maximum * .76, true)
+		if f.cut_time == 0.0: Cut.reset(f.body)
+		return
+	if f.windup:
+		pose(f.body, 0.0, 1.95, -.24, 0.0)
+		if f.delay <= 0.0:
+			f.windup = false
+			f.landed = false
+			f.cut_time = Cut.DURATION
+			f.delay = 2.05
+		return
+	var doorstep := story.local(Story.DOOR - Vector2(0, 3.0))
+	if hero.position.distance_to(doorstep) > 26.0:
+		var home: Vector3 = f.body.position.direction_to(doorstep)
+		face(f.body, home, dt)
+		var returning: bool = f.body.position.distance_to(doorstep) > 2.0
+		if returning: move_fighter(f.body, home * dt * 2.18)
+		pose(f.body, sin(timer * 5.1) * .55 if returning else 0.0, 0.0, 0.0, 0.0)
+		return
+	if hidden_now: return
+	face(f.body, delta, dt)
+	if distance > 2.45 and f.delay < 1.48:
+		move_fighter(f.body, delta.normalized() * dt * 2.18)
+	pose(f.body, sin(timer * 5.1) * .55 if distance > 2.45 else 0.0, 0.0, 0.0, 0.0)
+	if f.delay <= 0.0 and distance < 3.25:
+		f.aim = delta.normalized()
+		face(f.body, f.aim, 1.0)
+		f.windup = true
+		f.delay = 1.08
+		story.danger.position = f.body.position + Vector3.UP * .035
+		story.danger.rotation.y = f.body.rotation.y
+		story.danger.show()
+		audio.play("ready", .64)
+
+func shield_world(cell: Vector2i) -> Vector3:
+	return Vector3(cell.x * GRID + 3.3, 0, cell.y * GRID - 1.25)
+
+func shield_available(cell: Vector2i) -> bool:
+	return cell.x % 2 == 0 and cell.y % 2 == 0 and not exhausted.has(cell)
+
 func update_shops():
 	pistol.place_stall()
 	var here:= map_origin + Vector2i(roundi(hero.position.x / GRID), roundi(hero.position.z / GRID))
@@ -507,11 +603,10 @@ func update_shops():
 		for x in range(-1, 2):
 			var cell:= here + Vector2i(x, y)
 			cells[index] = cell
-			var diff:= cell - map_origin
 			var pickup:= shops[index]
-			pickup.position = Vector3(diff.x * GRID + 3.3, 0, diff.y * GRID - 1.25)
+			pickup.position = shield_world(cell) - story.origin()
 			pickup.rotation.y = PI + 0.45
-			pickup.visible = cell.x % 2 == 0 and cell.y % 2 == 0 and not exhausted.has(cell)
+			pickup.visible = shield_available(cell)
 			index += 1
 
 func check_shields():
@@ -532,15 +627,18 @@ func check_shields():
 		break
 	last_shop = cell_under
 
-func finish_run():
+func finish_run(won := false):
 	mode = "over"
-	if score > best:
+	if score > best and not story_run:
 		best = score
 		if not in_test:
 			var cfg:= ConfigFile.new()
 			cfg.set_value("run", "best", best)
 			cfg.save("user://engraved-hours.cfg")
-	ui.page("ENGRAVED HOURS", "Run over", "%d kills     %d score     %d coins\nPersonal best   %d" % [kills, score, coins, best], [["Play again", begin, true], ["Title screen", title_screen]])
+	var result := "%d kills     %d score     %d coins" % [kills, score, coins]
+	if won: result = "You and Lini left the palace together.\n\n" + result
+	elif not story_run: result += "\nPersonal best   %d" % best
+	ui.page("FACE THE TRUTH" if story_run else "PRACTICE", "Home together" if won else "Run over", result, [["Play again", begin.bind(story_run), true], ["Title screen", title_screen]])
 	hud.queue_redraw()
 
 func dash(dir:Vector3):
@@ -577,6 +675,9 @@ func tick_run(dir: Vector3, dt: float):
 		for f in foes: f.body.position -= offset
 		pistol.rebase(offset)
 		effects.shift(offset)
+		if story_run:
+			story.danger.position -= offset
+			story.refresh_geometry(true)
 		update_shops()
 	for key in exhausted.keys():
 		if exhausted[key] <= timer:
@@ -590,11 +691,14 @@ func tick_run(dir: Vector3, dt: float):
 	pose(hero, sin(stride) * dir.length(), 0., 0.0, 0.0)
 	coat.update_motion(hero.basis.inverse()*speed,timer,dt)
 	advance_cut(dt)
+	if mode != "run": return
 	pistol.tick(dt)
-	spawn_in -= dt
+	if mode != "run": return
+	if story_run: story.tick(dt, speed.length_squared() > .01)
+	if not story_run or (story.inside and not story.king_released): spawn_in -= dt
 	if spawn_in <= 0.0:
 		for i in range(foes.size() - 1, -1, -1):
-			if foes[i].body.position.distance_squared_to(hero.position) > 324.0:
+			if foes[i].role.is_empty() and foes[i].body.position.distance_squared_to(hero.position) > 324.0:
 				foes[i].body.queue_free()
 				foes.remove_at(i)
 		spawn_wave()
@@ -609,6 +713,7 @@ func tick_run(dir: Vector3, dt: float):
 
 func _physics_process(dt):
 	if mode == "run": tick_run(move_input(), dt)
+	elif mode == "ending": story.tick_ending(dt)
 
 func _process(dt):
 	if mode == "title":
@@ -616,12 +721,21 @@ func _process(dt):
 		coat.update_motion(Vector3.ZERO,clock,dt)
 		hero.rotation.y = 2.55 + sin(clock * 0.31) * 0.43
 		pose(hero, 0.0, sin(clock * 1.8) * 0.09, 0.0, 0.0)
-	if mode in ["run", "title"]: camera_view(dt)
+	if mode in ["run", "title", "ending"]: camera_view(dt)
 	hud.queue_redraw()
 
 func resume_run():
 	ui.close_popup()
 	mode = "run"
+
+func show_map():
+	if map_seen: return
+	map_seen = true
+	mode = "map"
+	var map := RunMap.new()
+	map.game = self
+	ui.popup = map
+	ui.stretch(map, ui)
 
 func _input(event):
 	if not is_node_ready(): return
@@ -638,11 +752,14 @@ func _input(event):
 				reveal()
 				mode = "pause"
 				ui.page("ENGRAVED HOURS", "Paused", "Power returns after a few seconds without taking damage.", [["Resume", resume_run, true], ["End run", finish_run]])
-			elif mode == "pause": resume_run()
+			elif mode in ["pause", "map"]: resume_run()
+		elif event.keycode == KEY_M:
+			if mode == "run": show_map()
+			elif mode == "map": resume_run()
 		elif event.keycode == KEY_P and mode == "run": pistol.equip( not pistol.equipped)
 		elif event.keycode == KEY_F: pistol.fire()
 		elif event.keycode == KEY_SPACE: dash(move_input())
-		elif event.keycode == KEY_ENTER and mode == "title": begin()
+		elif event.keycode == KEY_ENTER and mode == "title": begin(true)
 	elif event is InputEventMouseButton and event.pressed and mode == "run":
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:

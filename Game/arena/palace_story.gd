@@ -1,0 +1,256 @@
+extends Node3D
+
+const GATE := Vector2(0, 14)
+const MANSION := Vector2(0, 560)
+const DOOR := Vector2(0, 555.1)
+const COURTYARD_SECONDS := 11.0 * 60.0
+const GATE_HALF := 3.5
+const WALL_STEP := 4.0
+const BOSS_RANGE := 4.1
+const BOSS_ARC := 1.9
+const STONE := Color("#3c454e")
+const EDGE := Color("#6b6d69")
+const GOLD := Color("#bea16e")
+
+var game
+var forward: Vector3
+var right: Vector3
+var gate := Node3D.new()
+var mansion := Node3D.new()
+var doors: Array[Node3D] = []
+var wall_sections: Array[Node3D] = []
+var wall_band := -2147483647
+var guards_left := 2
+var guards_awake := false
+var inside := false
+var courtyard_time := 0.0
+var king_released := false
+var king
+var lini: Node3D
+var danger: MeshInstance3D
+var caption := ""
+var caption_left := 0.0
+var lines: Array[String] = []
+var ending_time := 0.0
+var reunion: Vector3
+
+func setup(host):
+	game = host
+	forward = -Vector3(game.CAMERA_OFFSET.x, 0, game.CAMERA_OFFSET.z).normalized()
+	right = Vector3(-forward.z, 0, forward.x)
+	for building in [gate, mansion]:
+		building.basis = Basis(right, Vector3.UP, -forward)
+		add_child(building)
+	build_gate()
+	build_mansion()
+	for index in 17:
+		var section := Node3D.new()
+		add_child(section)
+		wall_sections.append(section)
+		box(section, Vector3(0, 2.7, 0), Vector3(4.3, 5.4, .95), STONE)
+		for y in [1.25, 2.65, 4.05, 5.15]:
+			box(section, Vector3(0, y, 0), Vector3(4.32, .08, 1), EDGE)
+		box(section, Vector3(0, 5.45, 0), Vector3(4.37, .25, 1.22), EDGE)
+		for x in [-1.35, 0, 1.35]:
+			box(section, Vector3(x, 5.85, 0), Vector3(.58, .65, 1.05), STONE)
+	danger = game.ring_mesh(.85, BOSS_RANGE, BOSS_ARC, Color("#8f3936"))
+	add_child(danger)
+	hide()
+
+func box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color):
+	return game.street.part(parent, "box", at, dimensions, color)
+
+func build_gate():
+	for side in [-1, 1]:
+		box(gate, Vector3(side * 3.85, 3.4, 0), Vector3(1.25, 6.8, 1.7), STONE)
+		box(gate, Vector3(side * 3.85, 6.9, 0), Vector3(1.57, .32, 1.95), EDGE)
+		box(gate, Vector3(side * 3.3, 2.7, .94), Vector3(.24, .58, .25), GOLD)
+		var door := Node3D.new()
+		gate.add_child(door)
+		doors.append(door)
+		box(door, Vector3(-side * 1.75, 2.18, 0), Vector3(3.5, 4.36, .32), Color("#42332f"))
+		for i in 6:
+			box(door, Vector3(-side * (.2 + i * .59), 2.18, .19), Vector3(.1, 4.36, .06), EDGE)
+		for y in [.7, 3.6]:
+			box(door, Vector3(-side * 1.75, y, .2), Vector3(3.47, .13, .1), GOLD)
+	box(gate, Vector3(0, 5.45, 0), Vector3(7.2, 1.13, 1.45), STONE)
+	box(gate, Vector3(0, 6.1, 0), Vector3(7.4, .2, 1.65), EDGE)
+
+func build_mansion():
+	box(mansion, Vector3(0, .25, 0), Vector3(21, .5, 9.5), EDGE)
+	box(mansion, Vector3(0, 4.2, -.6), Vector3(19, 7.4, 8), STONE)
+	box(mansion, Vector3(0, 8, -.6), Vector3(19.7, .45, 8.55), EDGE)
+	box(mansion, Vector3(0, 9.1, -.6), Vector3(10, 2.15, 6.5), STONE)
+	box(mansion, Vector3(0, 10.3, -.6), Vector3(10.55, .3, 7), EDGE)
+	for side in [-1, 1]:
+		box(mansion, Vector3(side * 8.4, 5, 1.1), Vector3(3, 9.6, 4.8), STONE)
+		box(mansion, Vector3(side * 8.4, 9.9, 1.1), Vector3(3.5, .35, 5.2), EDGE)
+		for x in [2.6, 5.5, 8.4]:
+			box(mansion, Vector3(side * x, 3.7, 3.53), Vector3(.26, 6.5, .33), EDGE)
+			box(mansion, Vector3(side * x, 5.1, 3.77), Vector3(.46, 1.33, .12), GOLD.darkened(.38))
+	box(mansion, Vector3(0, 2.15, 3.59), Vector3(3.55, 3.55, .24), EDGE)
+	box(mansion, Vector3(0, 1.96, 3.75), Vector3(2.85, 3.15, .34), Color("#12151a"))
+	for i in 3:
+		box(mansion, Vector3(0, .09 + i * .088, 5.6 - i * .42), Vector3(4.5, .17 + i * .176, .53), EDGE)
+
+func origin() -> Vector3:
+	return Vector3(game.map_origin.x, 0, game.map_origin.y) * game.GRID
+
+func route(at: Vector3) -> Vector2:
+	return Vector2(at.dot(right), at.dot(forward))
+
+func world(at: Vector2) -> Vector3:
+	return right * at.x + forward * at.y
+
+func local(at: Vector2) -> Vector3:
+	return world(at) - origin()
+
+func wall_depth(x: float) -> float:
+	var spread := maxf(0, absf(x) - GATE_HALF)
+	return GATE.y - .10 * spread - 5.0 * (sqrt(1.0 + pow(spread / 45.0, 2)) - 1.0)
+
+func reset(active: bool):
+	visible = active
+	guards_left = 2
+	guards_awake = false
+	inside = false
+	courtyard_time = 0.0
+	king_released = false
+	king = null
+	caption = ""
+	caption_left = 0.0
+	lines.clear()
+	danger.hide()
+	if is_instance_valid(lini): lini.queue_free()
+	lini = null
+	if not active: return
+	start_lines(["I love Lini.", "The demon king took her to his palace.", "I have to bring her home."])
+	for side in [-1, 1]:
+		var guard = game.add_foe(0, local(Vector2(side * 2, GATE.y - 2.35)))
+		guard.role = "guard"
+		guard.delay = .5
+		game.face(guard.body, -forward, 1.0)
+	refresh_geometry(true)
+
+func start_lines(values: Array):
+	for line in values: lines.append(line)
+	if caption_left <= 0.0: advance_caption(0.0)
+
+func advance_caption(dt: float):
+	caption_left = maxf(0.0, caption_left - dt)
+	if caption_left > 0.0: return
+	caption = "" if lines.is_empty() else lines.pop_front()
+	if not caption.is_empty(): caption_left = 3.4
+
+func refresh_geometry(force := false):
+	var at := route(game.hero.position + origin())
+	gate.position = local(GATE)
+	mansion.position = local(MANSION)
+	gate.visible = at.distance_squared_to(GATE) < 95.0 * 95.0
+	mansion.visible = at.distance_squared_to(MANSION) < 100.0 * 100.0
+	for index in 2:
+		var side := -1 if index == 0 else 1
+		doors[index].position.x = side * GATE_HALF
+		doors[index].rotation.y = side * 1.37 if guards_left == 0 else 0.0
+	var band := roundi(at.x / WALL_STEP)
+	if band == wall_band and not force: return
+	wall_band = band
+	for index in wall_sections.size():
+		var section := wall_sections[index]
+		var x := (wall_band + index - 8) * WALL_STEP
+		if absf(x) < WALL_STEP:
+			section.hide()
+			continue
+		var middle := signf(x) * (absf(x) + WALL_STEP * .5 - .5)
+		section.position = local(Vector2(middle, wall_depth(middle)))
+		var slope := (wall_depth(middle + 2) - wall_depth(middle - 2)) * .25
+		var along := (right + forward * slope).normalized()
+		section.basis = Basis(along, Vector3.UP, along.cross(Vector3.UP))
+		section.visible = absf(at.y - wall_depth(middle)) < 65.0
+
+func limit_motion(from: Vector3, to: Vector3, radius: float) -> Vector3:
+	var a := route(from + origin())
+	var b := route(to + origin())
+	if guards_left > 0 or absf(b.x) >= GATE_HALF - radius:
+		var old_side := a.y - wall_depth(a.x)
+		var new_wall := wall_depth(b.x)
+		if old_side <= 0 and b.y > new_wall - radius:
+			b.y = minf(b.y, new_wall - radius + maxf(0, old_side + radius))
+		elif old_side > 0 and b.y < new_wall + radius:
+			b.y = maxf(b.y, new_wall + radius - maxf(0, radius - old_side))
+	var building := Rect2(-9.55 - radius, MANSION.y - 3.6 - radius, 19.1 + 2 * radius, 8.2 + 2 * radius)
+	if building.has_point(b):
+		b = Vector2(b.x, a.y) if not building.has_point(Vector2(b.x, a.y)) else Vector2(a.x, b.y)
+		if building.has_point(b): b = a
+	return local(b)
+
+func tick(dt: float, moving: bool):
+	advance_caption(dt)
+	var at := route(game.hero.position + origin())
+	refresh_geometry()
+	if not guards_awake and at.distance_to(GATE) < 9.0:
+		guards_awake = true
+		start_lines(["Two guards stand between me and Lini."])
+	if not inside and guards_left == 0 and at.y > GATE.y + 2.0:
+		inside = true
+		start_lines(["Keep going. Lini is somewhere ahead."])
+	if not inside or king_released: return
+	if (moving and at.y > GATE.y) or game.swing > 0.0 or game.rest > 0.0 or not game.pistol.rounds.is_empty():
+		courtyard_time += dt
+	if courtyard_time >= COURTYARD_SECONDS and at.distance_to(DOOR) <= 19.0:
+		king_released = true
+		game.clean_foes()
+		var approach := Vector2(0, 2.3)
+		if at.distance_to(DOOR - approach) < 2.0: approach.y += 2.0
+		king = game.add_foe(2, local(DOOR - approach), 2.18)
+		king.role = "king"
+		king.maximum = 620
+		king.power = king.maximum
+		king.delay = .9
+		var body: Node3D = king.body.get_node("Body")
+		for x in [-.24, 0., .24]:
+			game.street.part(body, "cone", Vector3(x, 2.49, -.05), Vector3(.18, .36, .18), GOLD)
+		start_lines(["The demon king has come out of the mansion.", "His blade can shatter a shield in two hits."])
+
+func defeated(role: String):
+	if role == "guard":
+		guards_left -= 1
+		if guards_left == 0:
+			refresh_geometry(true)
+			start_lines(["The gate is open. Go through."])
+	elif role == "king":
+		king = null
+		danger.hide()
+		game.clean_foes()
+		game.reveal()
+		game.mode = "ending"
+		game.pistol.equip(false)
+		game.Cut.reset(game.hero)
+		ending_time = 0.0
+		lines.clear()
+		caption_left = 0.0
+		start_lines(["The demon king is gone.", "Lini! You're safe.", "Lini: Let's go home."])
+		lini = game.street.person(Color("#aa768a"), false, false)
+		lini.position = local(DOOR + Vector2(0, 1.15))
+		reunion = local(DOOR - Vector2(0, 5.0))
+		var hero_route := route(game.hero.position + origin())
+		if game.hero.position.distance_to(reunion) > 11.0 or hero_route.y > DOOR.y:
+			game.hero.position = reunion - forward * 6.8 - right * 1.1
+			game.camera_view(1.0, true)
+
+func tick_ending(dt: float):
+	ending_time += dt
+	advance_caption(dt)
+	if ending_time < 5.8:
+		walk_to(lini, reunion + right * .8, dt)
+		walk_to(game.hero, reunion - right * .8, dt)
+	else:
+		walk_to(lini, reunion + right * .8 - forward * 9, dt)
+		walk_to(game.hero, reunion - right * .8 - forward * 9, dt)
+	if ending_time >= 10.5: game.finish_run(true)
+
+func walk_to(actor: Node3D, target: Vector3, dt: float):
+	var delta := target - actor.position
+	actor.position = actor.position.move_toward(target, dt * 3.5)
+	game.face(actor, delta, dt)
+	game.pose(actor, sin(ending_time * 9.) * .75 if delta.length_squared() > .02 else 0., 0., 0., 0.)

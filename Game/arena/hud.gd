@@ -23,7 +23,11 @@ func bar(at: Vector2, width: float, ratio: float, color: Color, height:= 5.0):
 	draw_rect(Rect2(at, Vector2(width * clampf(ratio, 0.0, 1.0), height)), color)
 
 func _draw():
-	if game == null or game.mode != "run": return
+	if game == null: return
+	if game.mode == "ending":
+		story_caption()
+		return
+	if game.mode != "run": return
 	for drop in game.effects.drops:
 		var spot:Vector2=game.screen_pos(drop.node.position)
 		var r:=maxf(1.5,3.8*float(drop.life)/.43)
@@ -44,6 +48,7 @@ func _draw():
 	elif game.stored_shields > 0:
 		words(Vector2(41, 147), "SHIELDS  %d stored  ·  Right-click" % game.stored_shields, 18, MINT)
 	for f in game.foes:
+		if f.role == "king" or (f.role == "guard" and not game.story.guards_awake): continue
 		var p: Vector2 = game.screen_pos(f.body.position + Vector3.UP * (2.63 * f.body.scale.y))
 		if Rect2(40, 130, size.x - 80, size.y - 230).has_point(p):
 			words(p + Vector2(-20, -6), str(ceili(f.power)), 15, RED if f.windup else MUTED)
@@ -80,9 +85,47 @@ func _draw():
 		words(Vector2(42, 178), "CAMOUFLAGE   Hold G", 17, MINT)
 	if game.dash_cooldown>0.:
 		words(Vector2(42,232),"DASH   %.1fs"%game.dash_cooldown,16,MUTED)
-	if game.notice_time > 0.0:
+	if game.notice_time > 0.0 and (not game.story_run or game.story.caption.is_empty()):
 		var width:= mono.get_string_size(game.notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 		var p:= Vector2((size.x - width) * 0.5, size.y - 98)
 		draw_rect(Rect2(p - Vector2(12, 21), Vector2(width + 24, 34)), BLACK)
 		words(p, game.notice, 19, WHITE)
 	words(Vector2(36, size.y - 35), "WASD  Move     Left click  Attack     P  Switch     Space  Dash     Right click  Shield     G  Hide     Esc  Pause", 16, MUTED)
+	var map_text := "MAP USED" if game.map_seen else "M  Map · one look"
+	var map_width := mono.get_string_size(map_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	words(Vector2(size.x - map_width - 36, size.y - 35), map_text, 16, MUTED if game.map_seen else GOLD)
+	if game.story_run:
+		story_caption()
+		story_objective()
+
+func story_caption():
+	var caption: String = game.story.caption
+	if caption.is_empty(): return
+	var width := mono.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
+	var at := Vector2((size.x - width) * .5, size.y - 96)
+	draw_rect(Rect2(at - Vector2(21, 27), Vector2(width + 42, 43)), BLACK)
+	draw_rect(Rect2(at - Vector2(21, 27), Vector2(3, 43)), GOLD)
+	words(at, caption, 21, WHITE)
+
+func story_objective():
+	var story = game.story
+	if story.king != null:
+		var left := size.x * .5 - 158
+		draw_rect(Rect2(left - 18, 24, 352, 63), BLACK)
+		words(Vector2(left, 51), "DEMON KING", 19, RED)
+		bar(Vector2(left, 65), 316, story.king.power / story.king.maximum, RED, 6.0)
+		return
+	var target: Vector2 = story.DOOR if story.inside else story.GATE
+	var here: Vector2 = story.route(game.hero.position + story.origin())
+	var delta := target - here
+	var label := "PALACE GATE" if not story.inside else "MANSION"
+	if delta.length() >= 5:
+		var arrows := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+		label += "  %s  %dm" % [arrows[posmod(roundi(atan2(delta.x, delta.y) / (PI / 4.0)), 8)], roundi(delta.length())]
+	if story.inside and story.courtyard_time < story.COURTYARD_SECONDS:
+		var seconds := ceili(story.COURTYARD_SECONDS - story.courtyard_time)
+		label += "   ·   %02d:%02d to face the king" % [seconds / 60, seconds % 60]
+	var width := mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var at := Vector2((size.x - width) * .5, 52)
+	draw_rect(Rect2(at - Vector2(12, 22), Vector2(width + 24, 32)), BLACK)
+	words(at, label, 16, GOLD)

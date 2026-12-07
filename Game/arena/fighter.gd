@@ -11,6 +11,8 @@ var hurt:= 0.0
 var quiet:= 0.0
 var step:= 0.0
 var tier:= 0
+var role := ""
+var aim := Vector3.FORWARD
 func _init(actor: Node3D, rank_id: int, strength: int):
 	body = actor
 	tier = rank_id
