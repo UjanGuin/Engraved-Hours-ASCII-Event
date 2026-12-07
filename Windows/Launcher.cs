@@ -67,7 +67,7 @@ namespace EngravedHours {
         void Home(){
             ClearPage();
             LabelAt("WINDOWS  /  VERSION "+Program.InstalledVersion,15,26,9,gold);
-            LabelAt("Engraved Hours",52,68,33,paper,true);
+            LabelAt("Engraved Hours",52,68,28,paper,true);
             LabelAt("Read the blade. Time your dash. Survive the next wave.",132,72,14,paper,true);
             ButtonAt("Play",0,226,414,Play,true);
             ButtonAt("Display settings",0,282,201,delegate{Settings();});
@@ -81,11 +81,26 @@ namespace EngravedHours {
             } catch(Exception ex){status.Text="Could not start the game. "+ex.Message;}
         }
         ComboBox Choice(int y) {
-            var c=new ComboBox{Bounds=new Rectangle(0,y,414,35),DropDownStyle=ComboBoxStyle.DropDownList,
+            var c=new NightComboBox{Bounds=new Rectangle(0,y,414,35),DropDownStyle=ComboBoxStyle.DropDownList,
                 DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=33,DropDownHeight=336,IntegralHeight=false,
                 BackColor=Color.FromArgb(25,30,29),ForeColor=paper,FlatStyle=FlatStyle.Flat};
             c.DrawItem+=DrawChoice;
             content.Controls.Add(c);return c;
+        }
+        sealed class NightComboBox:ComboBox {
+            protected override void WndProc(ref Message m) {
+                base.WndProc(ref m);
+                if(m.Msg!=0x000F||IsDisposed)return;
+                int width=Math.Max(20,Height/2);
+                var area=new Rectangle(Math.Max(0,Width-width+1),1,width-2,Math.Max(1,Height-2));
+                using(var g=Graphics.FromHwnd(Handle)) {
+                    using(var brush=new SolidBrush(BackColor))g.FillRectangle(brush,area);
+                    using(var pen=new Pen(Color.FromArgb(221,180,115),1.6f)) {
+                        float x=area.Left+area.Width/2f,y=area.Top+area.Height/2f;
+                        g.DrawLine(pen,x-3,y-1,x,y+2);g.DrawLine(pen,x,y+2,x+3,y-1);
+                    }
+                }
+            }
         }
         void DrawChoice(object sender,DrawItemEventArgs e) {
             if(e.Index<0)return;
@@ -167,21 +182,25 @@ namespace EngravedHours {
         }
         string MarkdownRtf(string markdown) {
             var rtf=new StringBuilder(@"{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}{\f1 Consolas;}}{\colortbl;\red237\green228\blue209;\red221\green180\blue115;\red28\green33\blue31;}\viewkind4\uc1\pard\f0\fs21\cf1 ");
+            bool added=false,pendingGap=false;
             foreach(string original in (markdown??"").Replace("\r","").Split('\n')) {
                 string line=original.TrimEnd();
-                if(line.Length==0){rtf.Append("\\par\\sa120 ");continue;}
+                if(line.Length==0){if(added)pendingGap=true;continue;}
                 string heading="";
                 int level=0;while(level<line.Length&&line[level]=='#')level++;
                 if(level>0&&level<line.Length&&line[level]==' ')heading=line.Substring(level+1);
                 bool bullet=line.StartsWith("- ")||line.StartsWith("* ");
+                if(added)rtf.Append("\\par\\pard");
+                int before=pendingGap?75:0;
                 if(heading.Length>0) {
                     int size=heading=="Release notes"?30:(level==1?25:22);
-                    rtf.Append("\\par\\sb160\\sa90\\keepn\\b\\fs").Append(size).Append(' ').Append(InlineRtf(heading)).Append("\\b0\\fs21\\cf1 ");
+                    rtf.Append("\\sb").Append(before).Append("\\sa45\\keepn\\b\\fs").Append(size).Append(' ').Append(InlineRtf(heading)).Append("\\b0\\fs21\\cf1 ");
                 } else if(bullet) {
-                    rtf.Append("\\par\\li260\\fi-200\\sa75 ").Append(RtfText("• ")).Append(InlineRtf(line.Substring(2)));
+                    rtf.Append("\\sb").Append(before).Append("\\li260\\fi-200\\sa30 ").Append(RtfText("• ")).Append(InlineRtf(line.Substring(2)));
                 } else {
-                    rtf.Append("\\par\\sa85 ").Append(InlineRtf(line));
+                    rtf.Append("\\sb").Append(before).Append("\\sa30 ").Append(InlineRtf(line));
                 }
+                added=true;pendingGap=false;
             }
             rtf.Append("\\par}");return rtf.ToString();
         }
@@ -217,15 +236,24 @@ namespace EngravedHours {
     }
 
     internal sealed class NotesText:RichTextBox {
-        private const int EM_LINESCROLL=0x00B6,EM_GETLINECOUNT=0x00BA,EM_GETFIRSTVISIBLELINE=0x00CE;
+        private const int WM_MOUSEWHEEL=0x020A,EM_LINESCROLL=0x00B6,EM_GETLINECOUNT=0x00BA,EM_GETFIRSTVISIBLELINE=0x00CE;
+        private int wheelRemainder;
         [System.Runtime.InteropServices.DllImport("user32.dll")]private static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
         public event EventHandler ViewChanged;
         public int FirstLine{get{return SendMessage(Handle,EM_GETFIRSTVISIBLELINE,IntPtr.Zero,IntPtr.Zero).ToInt32();}}
         public int TotalLines{get{return Math.Max(1,SendMessage(Handle,EM_GETLINECOUNT,IntPtr.Zero,IntPtr.Zero).ToInt32());}}
         public int VisibleLines{get{return Math.Max(1,ClientSize.Height/Math.Max(1,Font.Height));}}
-        public void GoToLine(int line){SendMessage(Handle,EM_LINESCROLL,IntPtr.Zero,(IntPtr)(line-FirstLine));RaiseView();}
+        public void GoToLine(int line){line=Math.Max(0,Math.Min(Math.Max(0,TotalLines-VisibleLines),line));SendMessage(Handle,EM_LINESCROLL,IntPtr.Zero,(IntPtr)(line-FirstLine));RaiseView();}
+        protected override void WndProc(ref Message m){
+            if(m.Msg==WM_MOUSEWHEEL){
+                int delta=unchecked((short)((m.WParam.ToInt64()>>16)&0xffff));wheelRemainder+=delta;
+                int notches=wheelRemainder/120;
+                if(notches!=0){wheelRemainder-=notches*120;int lines=SystemInformation.MouseWheelScrollLines;if(lines<1)lines=3;GoToLine(FirstLine-notches*lines);}
+                m.Result=IntPtr.Zero;return;
+            }
+            base.WndProc(ref m);
+        }
         protected override void OnVScroll(EventArgs e){base.OnVScroll(e);RaiseView();}
-        protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);RaiseView();}
         protected override void OnKeyUp(KeyEventArgs e){base.OnKeyUp(e);RaiseView();}
         protected override void OnResize(EventArgs e){base.OnResize(e);RaiseView();}
         private void RaiseView(){var handler=ViewChanged;if(handler!=null)handler(this,EventArgs.Empty);}
@@ -233,7 +261,7 @@ namespace EngravedHours {
 
     internal sealed class NotesRail:Control {
         public event Action<int> ScrollRequested;
-        private int first,total=1,visible=1,dragOffset=-1;
+        private int first,total=1,visible=1,dragOffset=-1,wheelRemainder;
         private Rectangle thumb;
         private readonly Color track=Color.FromArgb(34,40,38),handle=Color.FromArgb(94,103,96);
         public NotesRail(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);Cursor=Cursors.Hand;}
@@ -252,6 +280,12 @@ namespace EngravedHours {
         private bool hover;
         protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
         protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+        protected override void OnMouseWheel(MouseEventArgs e){
+            wheelRemainder+=e.Delta;int notches=wheelRemainder/120;
+            if(notches==0)return;wheelRemainder-=notches*120;
+            int lines=SystemInformation.MouseWheelScrollLines;if(lines<1)lines=3;
+            var handler=ScrollRequested;if(handler!=null)handler(Math.Max(0,Math.Min(MaxFirst,first-notches*lines)));
+        }
 
         protected override void OnMouseDown(MouseEventArgs e){
             base.OnMouseDown(e);if(e.Button!=MouseButtons.Left)return;
