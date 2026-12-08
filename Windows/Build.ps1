@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$SignTool,
     [Parameter(Mandatory)][string]$RcEdit,
     [string]$SigningThumbprint = '446F9F366BAEDA6BF9A2CAEF99099C7F1D647543',
-    [string]$Version = '3.0.0'
+    [string]$Version = '3.3.3'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent

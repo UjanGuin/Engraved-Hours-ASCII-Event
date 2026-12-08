@@ -271,6 +271,7 @@ func defeated(role: String):
 	if role == "guard":
 		guards_left -= 1
 		if guards_left == 0:
+			game.lock_story_zoom()
 			refresh_geometry(true)
 			start_lines(["The gate is open. Go through."])
 	elif role == "king":

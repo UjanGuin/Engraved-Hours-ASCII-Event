@@ -10,7 +10,7 @@ const VITALS = [24, 48, 96]
 const TINT = [Color("#bc6959"), Color("#cf8557"), Color("#dfb174")]
 const PITCH = Vector3(7.8, 6.7, 15.5)
 const GRID = 13.0
-const ASCII_CELL_SCALE := 0.92
+const ASCII_CELL_SCALE := 0.84
 var hud:= Overlay.new()
 var pistol:= preload("res://arena/sidearm.gd").new()
 var knives := Knives.new()
@@ -67,6 +67,7 @@ var run_rng:= RandomNumberGenerator.new()
 var in_test:= false
 var story := Story.new()
 var story_run := false
+var story_zoom_locked := false
 var hard_mode := false
 var map_seen := false
 var boss_shield_hits := 0
@@ -113,6 +114,7 @@ func setup_cast():
 		coat_colors[mat] = mat.albedo_color
 	body.add_child(coat)
 	street.add_child(effects)
+	effects.camera = camera
 	street.add_child(pistol)
 	pistol.setup(self)
 	street.add_child(knives)
@@ -229,6 +231,7 @@ func begin(with_story := false, with_hard := false):
 	clean_foes()
 	mode = "run"
 	story_run = with_story
+	story_zoom_locked = false
 	hard_mode = with_hard
 	map_seen = false
 	boss_shield_hits = 0
@@ -304,7 +307,7 @@ func camera_view(dt: float, snap:= false):
 	var k:= 1.0 - exp( - dt * 10.0)
 	camera_at = focus if snap else camera_at.lerp(focus, k)
 	var target_zoom := zoom
-	if story_run:
+	if story_run and not story_zoom_locked:
 		var at := story.route(hero.position + story.origin())
 		if not story.inside and at.distance_to(Story.GATE) < 14.0: target_zoom = maxf(zoom, 8.6)
 		elif is_instance_valid(story.lini) or (story.king != null and hero.position.distance_to(story.king.body.position) < 9.0): target_zoom = maxf(zoom, 9.2)
@@ -316,6 +319,10 @@ func camera_view(dt: float, snap:= false):
 	camera.h_offset = tremor.x
 	camera.v_offset = tremor.y
 	engraving.set_shader_parameter("cell", clampf(56.0 / camera.size, 6.0, 19.0) * ASCII_CELL_SCALE)
+
+func lock_story_zoom():
+	story_zoom_locked = true
+	zoom = camera.size
 
 func add_foe(tier: int, p: Vector3, scale_override := 0.0):
 	var actor:= street.person(TINT[tier], tier == 2, true)
@@ -419,9 +426,11 @@ func advance_cut(dt:float):
 		var step:=minf(remaining,1./240.)
 		swing=maxf(0.,swing-step)
 		var phase:=1.-swing/Cut.DURATION
-		var previous_tip:=pistol.sword.to_global(Vector3.UP*1.83)
+		var blade: Node3D = pistol.sword
+		var previous_tip := sword_tip(blade)
 		Cut.apply_pose(hero,phase)
-		if phase>=Cut.CUT_START and phase<=Cut.CUT_END: effects.streak(previous_tip,pistol.sword.to_global(Vector3.UP*1.83))
+		var current_tip := sword_tip(blade)
+		if phase>=Cut.CUT_START and phase<=Cut.CUT_END: effects.streak(previous_tip,current_tip)
 		if not cut_landed and phase >= .10 and phase <= Cut.CUT_END and try_clash(): return
 		if not cut_landed and phase>=Cut.CUT_START and phase<=Cut.CUT_END:
 			cut_landed=blade_contact()
@@ -431,6 +440,10 @@ func advance_cut(dt:float):
 		remaining-=step
 	if paused>=dt: Cut.apply_pose(hero,1.-swing/Cut.DURATION)
 	if swing<=0.: Cut.reset(hero)
+
+func sword_tip(blade: Node3D) -> Vector3:
+	blade.force_update_transform()
+	return blade.to_global(Vector3.UP * 1.83)
 
 func try_clash(only_foe = null) -> bool:
 	if swing <= 0.0 or cut_landed or pistol.equipped or hidden_now: return false
@@ -682,12 +695,13 @@ func king_turn(f, dt: float):
 	var distance := delta.length()
 	f.delay -= dt
 	if f.cut_time > 0.0:
-		var previous_tip: Vector3 = f.body.get_node("Body/SwordArm/Sword").to_global(Vector3.UP * 1.83)
+		var blade: Node3D = f.body.get_node("Body/SwordArm/Sword")
+		var previous_tip := sword_tip(blade)
 		f.cut_time = maxf(0.0, f.cut_time - dt)
 		var phase: float = 1.0 - f.cut_time / Cut.DURATION
 		Cut.apply_pose(f.body, phase)
 		if phase >= Cut.CUT_START and phase <= Cut.CUT_END:
-			var tip: Vector3 = f.body.get_node("Body/SwordArm/Sword").to_global(Vector3.UP * 1.83)
+			var tip := sword_tip(blade)
 			effects.streak(previous_tip, tip)
 		if not f.landed and phase >= .52:
 			if not try_clash(f):
