@@ -63,6 +63,10 @@ namespace EngravedHours {
                 BackColor=primary?gold:BackColor,ForeColor=primary?Color.FromArgb(26,24,20):paper,Cursor=Cursors.Hand};
             b.FlatAppearance.BorderColor=primary?gold:Color.FromArgb(86,83,72);b.Click+=click;content.Controls.Add(b);return b;
         }
+        void SetDownloading(bool value){
+            downloading=value;
+            foreach(Control control in content.Controls)if(control is Button)control.Enabled=!value;
+        }
         void ClearPage(){while(content.Controls.Count>0)content.Controls[0].Dispose();}
         void Home(){
             ClearPage();
@@ -138,12 +142,13 @@ namespace EngravedHours {
             ClearPage();LabelAt("Release notes",0,52,26,paper,true);
             var notes=new NotesText {Bounds=new Rectangle(0,67,396,246),ReadOnly=true,
                 DetectUrls=false,BorderStyle=BorderStyle.None,Multiline=true,WordWrap=true,
-                ScrollBars=RichTextBoxScrollBars.None,BackColor=BackColor,ForeColor=paper,
+                ScrollBars=RichTextBoxScrollBars.None,BackColor=Color.FromArgb(19,22,22),ForeColor=paper,
                 Font=new Font("Segoe UI",10.5f),HideSelection=false,ShortcutsEnabled=false};
             string markdown=release==null
                 ?"## Engraved Hours for Windows\r\n\r\nA lone swordsman, an endless ASCII arena, and a world drawn in letters.\r\n\r\n- **Swept sword contact** with a thin blade glint and a red mark at the hit.\r\n- A coat that moves with you, plus a **seven-second dash**.\r\n- A display-aware launcher with signed updates."
                 :"# "+release.tag_name+"\r\n\r\n"+(release.body??"");
             notes.Rtf=MarkdownRtf(markdown);
+            notes.BackColor=Color.FromArgb(19,22,22);notes.ForeColor=paper;notes.DeselectAll();
             content.Controls.Add(notes);
             var rail=new NotesRail{Bounds=new Rectangle(401,68,14,244)};
             rail.ScrollRequested+=delegate(int first){notes.GoToLine(first);};
@@ -213,6 +218,23 @@ namespace EngravedHours {
             return text.Trim();
         }
 
+        static string PsQuote(string value){return "'"+(value??"").Replace("'","''")+"'";}
+        void StartInstallerAfterExit(string installer){
+            int parentId=Process.GetCurrentProcess().Id;
+            string target=root.TrimEnd('\\');
+            string script="$parentId="+parentId+"; $launcher=Get-Process -Id $parentId -ErrorAction SilentlyContinue; if($launcher){$launcher.WaitForExit()}"+
+                "; $installer="+PsQuote(installer)+"; $target="+PsQuote(target)+
+                "; $arguments='/SILENT /NORESTART /LAUNCHERUPDATE=1 /DIR=' + [char]34 + $target + [char]34"+
+                "; Add-Type -AssemblyName System.Windows.Forms; try{$setup=Start-Process -FilePath $installer -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $installer) -PassThru -Wait; if($setup.ExitCode -ne 0){[System.Windows.Forms.MessageBox]::Show('Installer exited with code '+$setup.ExitCode,'Engraved Hours',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error)} else {Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath (Split-Path -Parent $installer) -Force -Recurse -ErrorAction SilentlyContinue}} catch {[System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'Engraved Hours update failed',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error)}";
+            string encoded=Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+            var runner=new ProcessStartInfo {
+                FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),@"WindowsPowerShell\v1.0\powershell.exe"),
+                Arguments="-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand "+encoded,
+                UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden
+            };
+            Process.Start(runner);
+        }
+
         async Task Check() {
             status.Text="Checking for updates…";
             try{
@@ -223,15 +245,16 @@ namespace EngravedHours {
                 if(next<=Program.InstalledVersion){status.Text="Up to date · "+release.tag_name;return;}
                 Notes();status.Text="Update available · "+release.tag_name;
                 if(MessageBox.Show(this,"Download and install "+release.tag_name+"?\n\n"+PlainNotes(release.body),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
-                downloading=true;content.Enabled=false;
+                SetDownloading(true);
                 var progress=new Progress<int>(n=>{if(!IsDisposed)status.Text="Downloading update · "+n+"%";});
                 var installer=await Updates.Download(release,progress,lifetime.Token);
                 if(IsDisposed)return;
-                Process.Start(installer,"/SILENT /NORESTART /LAUNCHERUPDATE=1 /DIR=\""+root.TrimEnd('\\')+"\"");
+                status.Text="Installing update…";
+                StartInstallerAfterExit(installer);
                 Close();
             }catch(OperationCanceledException){if(!IsDisposed)status.Text="Update check timed out. You can still play.";}
             catch(Exception ex){if(!IsDisposed)status.Text="Update unavailable. "+ex.Message;}
-            finally{if(!IsDisposed){downloading=false;content.Enabled=true;}}
+            finally{if(!IsDisposed)SetDownloading(false);}
         }
     }
 

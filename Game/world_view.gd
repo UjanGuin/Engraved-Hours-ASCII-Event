@@ -70,7 +70,7 @@ func setup_scene():
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(plate)
 	plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	engraving.shader = preload("res://art/engrave.gdshader")
+	engraving.shader = preload("res://arena/ink.gdshader")
 	engraving.set_shader_parameter("atlas", preload("res://art/type.png"))
 	plate.material = engraving
 	resized.connect(resize_world)

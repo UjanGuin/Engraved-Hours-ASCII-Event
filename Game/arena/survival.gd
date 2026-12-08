@@ -82,8 +82,6 @@ func _ready():
 	setup_scene()
 	get_window().title = "Engraved Hours"
 	get_window().close_requested.connect(get_tree().quit)
-	engraving.shader = preload("res://arena/ink.gdshader")
-	engraving.set_shader_parameter("atlas", preload("res://art/type.png"))
 	resize_world()
 	add_child(audio)
 	add_child(ui)
