@@ -4,7 +4,8 @@ const PRICE:= 25
 const SPEED:= 15.0
 const RANGE:= 9.0
 const INTERVAL:= 0.52
-const STALL_DISTANCE:= 156.0
+const PRACTICE_STALL := Vector2(38.0, 0.0)
+const PALACE_DIAGONAL := Vector2(34.0, 34.0)
 const AMMO_PRICE:= 6
 const REFILL:= 10
 const AMMO_OFFSET:= Vector3(4.6, 0, 3.4)
@@ -57,8 +58,8 @@ func reset():
 func place_stall():
 	var spacing: float = 2.0 * game.GRID
 	var origin: Vector3 = Vector3(game.map_origin.x, 0, game.map_origin.y) * game.GRID
-	var right:= Vector3(game.CAMERA_OFFSET.z, 0, - game.CAMERA_OFFSET.x).normalized()
-	stall.position = right * STALL_DISTANCE - origin
+	var route: Vector2 = game.story.GATE + PALACE_DIAGONAL if game.story_run else PRACTICE_STALL
+	stall.position = game.story.local(route)
 	stall.visible = not owned
 	var relative: Vector3 = game.hero.position + origin - AMMO_OFFSET
 	ammo_crate.position = Vector3(roundf(relative.x / spacing) * spacing, 0, roundf(relative.z / (spacing * 1.5)) * spacing * 1.5) + AMMO_OFFSET - origin
@@ -95,7 +96,7 @@ func equip(use_pistol: bool):
 	held.visible = equipped
 	sword.visible = not equipped
 
-func fire():
+func fire(cursor := Vector2.INF):
 	if game.mode != "run" or not owned or cooldown > 0.0 or game.swing > 0.0: return
 	equip(true)
 	if ammo <= 0:
@@ -105,9 +106,8 @@ func fire():
 	if ammo == 0: ammo_crate.show()
 	game.reveal()
 	game.last_seen = game.hero.position
-	var nearest = game.nearest_foe()
-	if nearest != null: game.facing = game.hero.position.direction_to(nearest.body.position)
-	var direction: Vector3 = game.facing
+	var direction: Vector3 = game.attack_direction(INF, cursor)
+	game.facing = direction
 	game.face(game.hero, direction, 1.0)
 	cooldown = INTERVAL
 	var view: MeshInstance3D = game.street.part(self, "box", game.hero.position + Vector3.UP * 1.31, Vector3(0.069, 0.069, 0.42), Color("#ffe6a2"))

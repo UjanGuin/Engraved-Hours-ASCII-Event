@@ -2,6 +2,7 @@ extends Node3D
 
 var drops:Array[Dictionary]=[]
 var lines:Array[Dictionary]=[]
+var sparks: Array[Dictionary] = []
 var trail:=MeshInstance3D.new()
 var ribbon:=ImmediateMesh.new()
 var glint:=StandardMaterial3D.new()
@@ -33,7 +34,13 @@ func mark(at:Vector3,away:Vector3):
 func streak(a:Vector3,b:Vector3):
 	if a.distance_squared_to(b)>.00001: lines.append({"a":a,"b":b,"life":.036})
 
+func clash(at: Vector3):
+	sparks.append({"at": at, "life": .18})
+
 func tick(dt:float):
+	for i in range(sparks.size() - 1, -1, -1):
+		sparks[i].life -= dt
+		if sparks[i].life <= 0.0: sparks.remove_at(i)
 	for i in range(drops.size()-1,-1,-1):
 		var d:=drops[i]
 		d.life-=dt
@@ -56,6 +63,7 @@ func tick(dt:float):
 
 func shift(offset:Vector3):
 	for d in drops: d.node.position-=offset
+	for spark in sparks: spark.at -= offset
 	for line in lines:
 		line.a-=offset
 		line.b-=offset
@@ -63,5 +71,6 @@ func shift(offset:Vector3):
 func clear():
 	for d in drops: d.node.queue_free()
 	drops.clear()
+	sparks.clear()
 	lines.clear()
 	ribbon.clear_surfaces()

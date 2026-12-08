@@ -5,6 +5,8 @@ A lone swordsman, an endless dark arena, and a world drawn in letters. Read an a
 - **Practice** keeps the original endless arena.
 - **Face the Truth** follows a swordsman into the palace to rescue Lini. Defeat the gate guards, survive the courtyard, and face the demon king at the mansion.
 
+Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. The fastest direct route to the mansion takes about ten minutes. Fights and detours add travel time.
+
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
 
 ## Play on Windows
@@ -23,11 +25,13 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 
 | Action | Control |
 | --- | --- |
-| Move | W A S D |
+| Move forward in the direction you face | W |
+| Move left, back, or right relative to the screen | A S D |
 | Attack with the equipped weapon | Left mouse button |
 | Dash | Space, once every 7 seconds |
 | Switch between owned weapons | P |
 | Fire the purchased pistol directly | F |
+| Throw a knife | Q |
 | Activate a stored shield | Right mouse button |
 | Camouflage | Stand still and hold G |
 | Open the map once per run | M |
@@ -36,14 +40,17 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 
 The sword needs time to wind up and travel. A moving opponent can escape its path. A successful cut briefly checks the swing, pushes the opponent back, and leaves a small red drop at the contact point. The coat hem follows changes in speed and direction.
 
+When two blades meet during overlapping swings, they clash and both attacks stop dealing damage.
+
 ![A sword cut making contact with an attacker in the ASCII arena](docs/contact.jpg)
 
 ## Survive a run
 
 - Defeating stronger attackers earns more score and coins. Power returns after a break from damage.
 - Walk over a shield with **6 coins** to collect it. You can store several. An activated shield lasts for **three hits or seven seconds**, whichever comes first.
-- The arena has **one pistol**, about **33 seconds of uninterrupted movement to the right of spawn**. It costs **25 coins** and comes with **20 rounds**. When empty, find an ammo box to buy **10 rounds for 6 coins**.
-- Camouflage lasts up to **three seconds** and recharges in **45 seconds**. Moving or attacking reveals you.
+- The pistol costs **25 coins** and comes with **20 rounds**. It sits a short distance to the right in Practice. In Face the Truth, look ahead and right at a 45° angle from the palace gate. When empty, find an ammo box to buy **10 rounds for 6 coins**.
+- Walk over the knife stand with **30 coins** to buy **three throwing knives**. Find it forward and left of spawn in Practice or inside the mansion in Face the Truth. One knife can defeat a basic enemy.
+- Camouflage lasts up to **three seconds** and recharges in **30 seconds**. Moving or attacking reveals you.
 
 ## Build from source
 

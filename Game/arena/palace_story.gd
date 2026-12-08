@@ -1,13 +1,20 @@
 extends Node3D
 
 const GATE := Vector2(0, 14)
-const MANSION := Vector2(0, 560)
-const DOOR := Vector2(0, 555.1)
-const COURTYARD_SECONDS := 11.0 * 60.0
+const TRAVEL_SECONDS := 10.0 * 60.0
+const APPROACH_DISTANCE := 19.0
+# Ten minutes of forward movement at 4.8 m/s, plus 86 full dashes at 19 m/s for .21 s.
+const ROUTE_DISTANCE := TRAVEL_SECONDS * 4.8 + 86.0 * (19.0 - 4.8) * .21
+const DOOR := Vector2(0, ROUTE_DISTANCE + APPROACH_DISTANCE)
+const MANSION := DOOR + Vector2(0, 4.9)
+const FOYER_HALF := 2.6
+const KNIFE_ROOM := MANSION + Vector2(0, .2)
 const GATE_HALF := 3.5
 const WALL_STEP := 4.0
 const BOSS_RANGE := 4.1
 const BOSS_ARC := 1.9
+const KING_STRIDE := 1.3
+const SHAKE_DISTANCE := 19.0
 const STONE := Color("#3c454e")
 const EDGE := Color("#6b6d69")
 const GOLD := Color("#bea16e")
@@ -18,14 +25,19 @@ var right: Vector3
 var gate := Node3D.new()
 var mansion := Node3D.new()
 var doors: Array[Node3D] = []
+var foyer_roof: Array[Node3D] = []
+var mansion_walls: Array[Rect2] = []
 var wall_sections: Array[Node3D] = []
 var wall_band := -2147483647
 var guards_left := 2
 var guards_awake := false
 var inside := false
-var courtyard_time := 0.0
 var king_released := false
 var king
+var king_stride_distance := 0.0
+var quake_strength := 0.0
+var quake_elapsed := 0.0
+var quake_duration := 0.0
 var lini: Node3D
 var danger: MeshInstance3D
 var caption := ""
@@ -77,19 +89,27 @@ func build_gate():
 	box(gate, Vector3(0, 6.1, 0), Vector3(7.4, .2, 1.65), EDGE)
 
 func build_mansion():
-	box(mansion, Vector3(0, .25, 0), Vector3(21, .5, 9.5), EDGE)
-	box(mansion, Vector3(0, 4.2, -.6), Vector3(19, 7.4, 8), STONE)
-	box(mansion, Vector3(0, 8, -.6), Vector3(19.7, .45, 8.55), EDGE)
-	box(mansion, Vector3(0, 9.1, -.6), Vector3(10, 2.15, 6.5), STONE)
-	box(mansion, Vector3(0, 10.3, -.6), Vector3(10.55, .3, 7), EDGE)
+	box(mansion, Vector3(0, .015, 0), Vector3(21, .035, 9.5), STONE.darkened(.32))
+	box(mansion, Vector3(0, .045, 1.1), Vector3(4.62, .045, 5.4), Color("#463c3c"))
+	var wing_width := 9.55 - FOYER_HALF
+	mansion_walls.append(Rect2(-9.55, MANSION.y - 3.6, wing_width, 8.2))
+	mansion_walls.append(Rect2(FOYER_HALF, MANSION.y - 3.6, wing_width, 8.2))
+	mansion_walls.append(Rect2(-FOYER_HALF, MANSION.y + 2.35, FOYER_HALF * 2.0, 2.25))
+	box(mansion, Vector3(0, 4.2, -3.48), Vector3(FOYER_HALF * 2.0, 7.4, 2.25), STONE)
+	foyer_roof.append(box(mansion, Vector3(0, 5.96, -.6), Vector3(FOYER_HALF * 2.0, 3.88, 8.0), STONE))
+	foyer_roof.append(box(mansion, Vector3(0, 8, -.6), Vector3(FOYER_HALF * 2.0, .45, 8.55), EDGE))
+	foyer_roof.append(box(mansion, Vector3(0, 9.1, -.6), Vector3(10, 2.15, 6.5), STONE))
+	foyer_roof.append(box(mansion, Vector3(0, 10.3, -.6), Vector3(10.55, .3, 7), EDGE))
 	for side in [-1, 1]:
+		var wing_center: float = side * (FOYER_HALF + wing_width * .5)
+		box(mansion, Vector3(wing_center, 4.2, -.6), Vector3(wing_width, 7.4, 8), STONE)
+		box(mansion, Vector3(wing_center, 8, -.6), Vector3(wing_width, .45, 8.55), EDGE)
+		box(mansion, Vector3(side * FOYER_HALF, 1.95, 3.57), Vector3(.24, 3.9, .31), EDGE)
 		box(mansion, Vector3(side * 8.4, 5, 1.1), Vector3(3, 9.6, 4.8), STONE)
 		box(mansion, Vector3(side * 8.4, 9.9, 1.1), Vector3(3.5, .35, 5.2), EDGE)
 		for x in [2.6, 5.5, 8.4]:
 			box(mansion, Vector3(side * x, 3.7, 3.53), Vector3(.26, 6.5, .33), EDGE)
 			box(mansion, Vector3(side * x, 5.1, 3.77), Vector3(.46, 1.33, .12), GOLD.darkened(.38))
-	box(mansion, Vector3(0, 2.15, 3.59), Vector3(3.55, 3.55, .24), EDGE)
-	box(mansion, Vector3(0, 1.96, 3.75), Vector3(2.85, 3.15, .34), Color("#12151a"))
 	for i in 3:
 		box(mansion, Vector3(0, .09 + i * .088, 5.6 - i * .42), Vector3(4.5, .17 + i * .176, .53), EDGE)
 
@@ -114,9 +134,12 @@ func reset(active: bool):
 	guards_left = 2
 	guards_awake = false
 	inside = false
-	courtyard_time = 0.0
 	king_released = false
 	king = null
+	king_stride_distance = 0.0
+	quake_strength = 0.0
+	quake_elapsed = 0.0
+	quake_duration = 0.0
 	caption = ""
 	caption_left = 0.0
 	lines.clear()
@@ -148,6 +171,8 @@ func refresh_geometry(force := false):
 	mansion.position = local(MANSION)
 	gate.visible = at.distance_squared_to(GATE) < 95.0 * 95.0
 	mansion.visible = at.distance_squared_to(MANSION) < 100.0 * 100.0
+	var within_entry := absf(at.x) < FOYER_HALF + 1.0 and at.y >= MANSION.y - 4.2
+	for roof_piece in foyer_roof: roof_piece.visible = not within_entry
 	for index in 2:
 		var side := -1 if index == 0 else 1
 		doors[index].position.x = side * GATE_HALF
@@ -178,13 +203,18 @@ func limit_motion(from: Vector3, to: Vector3, radius: float) -> Vector3:
 			b.y = minf(b.y, new_wall - radius + maxf(0, old_side + radius))
 		elif old_side > 0 and b.y < new_wall + radius:
 			b.y = maxf(b.y, new_wall + radius - maxf(0, radius - old_side))
-	var building := Rect2(-9.55 - radius, MANSION.y - 3.6 - radius, 19.1 + 2 * radius, 8.2 + 2 * radius)
-	if building.has_point(b):
-		b = Vector2(b.x, a.y) if not building.has_point(Vector2(b.x, a.y)) else Vector2(a.x, b.y)
-		if building.has_point(b): b = a
+	if absf(b.y - MANSION.y) < 7.0:
+		if mansion_blocked(b, radius):
+			b = Vector2(b.x, a.y) if not mansion_blocked(Vector2(b.x, a.y), radius) else Vector2(a.x, b.y)
+			if mansion_blocked(b, radius): b = a
 	return local(b)
 
-func tick(dt: float, moving: bool):
+func mansion_blocked(at: Vector2, radius: float) -> bool:
+	for wall in mansion_walls:
+		if wall.grow(radius).has_point(at): return true
+	return false
+
+func tick(dt: float):
 	advance_caption(dt)
 	var at := route(game.hero.position + origin())
 	refresh_geometry()
@@ -195,9 +225,7 @@ func tick(dt: float, moving: bool):
 		inside = true
 		start_lines(["Keep going. Lini is somewhere ahead."])
 	if not inside or king_released: return
-	if (moving and at.y > GATE.y) or game.swing > 0.0 or game.rest > 0.0 or not game.pistol.rounds.is_empty():
-		courtyard_time += dt
-	if courtyard_time >= COURTYARD_SECONDS and at.distance_to(DOOR) <= 19.0:
+	if game.timer >= TRAVEL_SECONDS and at.distance_squared_to(DOOR) <= APPROACH_DISTANCE * APPROACH_DISTANCE:
 		king_released = true
 		game.clean_foes()
 		var approach := Vector2(0, 2.3)
@@ -212,6 +240,33 @@ func tick(dt: float, moving: bool):
 			game.street.part(body, "cone", Vector3(x, 2.49, -.05), Vector3(.18, .36, .18), GOLD)
 		start_lines(["The demon king has come out of the mansion.", "His blade can shatter a shield in two hits."])
 
+func king_step(moved_distance: float, player_distance: float):
+	king_stride_distance += moved_distance
+	if king_stride_distance < KING_STRIDE: return
+	king_stride_distance = fmod(king_stride_distance, KING_STRIDE)
+	start_quake(.056, .22, player_distance)
+
+func king_attack(player_distance: float):
+	start_quake(.12, .32, player_distance)
+
+func start_quake(strength: float, duration: float, player_distance: float):
+	var falloff := 1.0 - smoothstep(4.0, SHAKE_DISTANCE, player_distance)
+	var next_strength := strength * falloff
+	if next_strength <= .001: return
+	if quake_elapsed < quake_duration:
+		var remaining := 1.0 - quake_elapsed / quake_duration
+		if next_strength < quake_strength * remaining * remaining: return
+	quake_strength = next_strength
+	quake_elapsed = 0.0
+	quake_duration = duration
+
+func camera_shake(dt: float) -> Vector2:
+	if not visible or quake_elapsed >= quake_duration: return Vector2.ZERO
+	quake_elapsed = minf(quake_elapsed + dt, quake_duration)
+	var remaining := 1.0 - quake_elapsed / quake_duration
+	var amplitude := quake_strength * remaining * remaining
+	return Vector2(sin(quake_elapsed * TAU * 15.0) * .55, sin(quake_elapsed * TAU * 18.0)) * amplitude
+
 func defeated(role: String):
 	if role == "guard":
 		guards_left -= 1
@@ -223,6 +278,7 @@ func defeated(role: String):
 		danger.hide()
 		game.clean_foes()
 		game.reveal()
+		game.clear_shield()
 		game.mode = "ending"
 		game.pistol.equip(false)
 		game.Cut.reset(game.hero)
@@ -231,7 +287,7 @@ func defeated(role: String):
 		caption_left = 0.0
 		start_lines(["The demon king is gone.", "Lini! You're safe.", "Lini: Let's go home."])
 		lini = game.street.person(Color("#aa768a"), false, false)
-		lini.position = local(DOOR + Vector2(0, 1.15))
+		lini.position = local(MANSION + Vector2(0, .85))
 		reunion = local(DOOR - Vector2(0, 5.0))
 		var hero_route := route(game.hero.position + origin())
 		if game.hero.position.distance_to(reunion) > 11.0 or hero_route.y > DOOR.y:

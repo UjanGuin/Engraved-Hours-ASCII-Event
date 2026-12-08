@@ -32,6 +32,13 @@ func _draw():
 		var spot:Vector2=game.screen_pos(drop.node.position)
 		var r:=maxf(1.5,3.8*float(drop.life)/.43)
 		draw_colored_polygon(PackedVector2Array([spot+Vector2(0,-r*1.6),spot+Vector2(r,0),spot+Vector2(0,r),spot+Vector2(-r,0)]),Color("#bf3439"))
+	for spark in game.effects.sparks:
+		var spot: Vector2 = game.screen_pos(spark.at)
+		var fade: float = spark.life / .18
+		for i in 8:
+			var ray := Vector2.from_angle(i * TAU / 8.0 + .28)
+			var reach := 5.0 + (1.0 - fade) * 21.0
+			draw_line(spot + ray * reach * .38, spot + ray * reach, Color(1.0, .83, .53, fade), 2.0, true)
 	draw_rect(Rect2(24, 24, 270, 93), BLACK)
 	words(Vector2(42, 50), "POWER", 15, MUTED)
 	words(Vector2(42, 81), "%d / %d" % [ceili(game.power), game.maximum], 26, WHITE)
@@ -44,7 +51,8 @@ func _draw():
 	words(Vector2(x + 87, 91), str(game.coins), 25, GOLD)
 	words(Vector2(x, 143), "%d kills" % game.kills, 16, MUTED)
 	if game.shield > 0:
-		words(Vector2(41, 147), "SHIELD  %ds  ·  %d hits  ·  %d stored" % [ceili(game.shield_left), game.shield, game.stored_shields], 18, MINT)
+		var name := "FRONT SHIELD" if game.hard_mode else "SHIELD"
+		words(Vector2(41, 147), "%s  %ds  ·  %d hits  ·  %d stored" % [name, ceili(game.shield_left), game.shield, game.stored_shields], 18, Color("#a4dcf8") if game.hard_mode else MINT)
 	elif game.stored_shields > 0:
 		words(Vector2(41, 147), "SHIELDS  %d stored  ·  Right-click" % game.stored_shields, 18, MINT)
 	for f in game.foes:
@@ -77,6 +85,12 @@ func _draw():
 		var p: Vector2 = game.screen_pos(game.pistol.ammo_crate.position + Vector3.UP * 0.85)
 		if Rect2(70, 125, size.x - 140, size.y - 220).has_point(p):
 			words(p + Vector2(-66, 0), "10 ROUNDS · 6", 15, GOLD)
+	if game.knives.owned:
+		words(Vector2(42, 260), "KNIVES  %d  ·  Q to throw" % game.knives.count, 17, GOLD)
+	elif game.knives.stall.visible:
+		var p: Vector2 = game.screen_pos(game.knives.stall.position + Vector3.UP)
+		if Rect2(70, 125, size.x - 140, size.y - 220).has_point(p):
+			words(p + Vector2(-56, 0), "3 KNIVES · 30", 15, GOLD)
 	if game.hidden_now:
 		words(Vector2(42, 178), "HIDDEN  ·  %.1f s" % game.hidden_left, 17, MINT)
 	elif game.cooldown_left > 0.0:
@@ -90,7 +104,7 @@ func _draw():
 		var p:= Vector2((size.x - width) * 0.5, size.y - 98)
 		draw_rect(Rect2(p - Vector2(12, 21), Vector2(width + 24, 34)), BLACK)
 		words(p, game.notice, 19, WHITE)
-	words(Vector2(36, size.y - 35), "WASD  Move     Left click  Attack     P  Switch     Space  Dash     Right click  Shield     G  Hide     Esc  Pause", 16, MUTED)
+	words(Vector2(36, size.y - 35), "WASD  Move    Click  Attack    P  Switch    Space  Dash    Right click  Shield    Q  Knife    G  Hide    Esc  Pause", 16, MUTED)
 	var map_text := "MAP USED" if game.map_seen else "M  Map · one look"
 	var map_width := mono.get_string_size(map_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	words(Vector2(size.x - map_width - 36, size.y - 35), map_text, 16, MUTED if game.map_seen else GOLD)
@@ -122,9 +136,6 @@ func story_objective():
 	if delta.length() >= 5:
 		var arrows := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
 		label += "  %s  %dm" % [arrows[posmod(roundi(atan2(delta.x, delta.y) / (PI / 4.0)), 8)], roundi(delta.length())]
-	if story.inside and story.courtyard_time < story.COURTYARD_SECONDS:
-		var seconds := ceili(story.COURTYARD_SECONDS - story.courtyard_time)
-		label += "   ·   %02d:%02d to face the king" % [seconds / 60, seconds % 60]
 	var width := mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var at := Vector2((size.x - width) * .5, 52)
 	draw_rect(Rect2(at - Vector2(12, 22), Vector2(width + 24, 32)), BLACK)
