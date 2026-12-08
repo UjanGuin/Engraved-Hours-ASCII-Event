@@ -224,7 +224,7 @@ namespace EngravedHours {
             string target=root.TrimEnd('\\');
             string script="$parentId="+parentId+"; $launcher=Get-Process -Id $parentId -ErrorAction SilentlyContinue; if($launcher){$launcher.WaitForExit()}"+
                 "; $installer="+PsQuote(installer)+"; $target="+PsQuote(target)+
-                "; $arguments='/SILENT /NORESTART /LAUNCHERUPDATE=1 /DIR=' + [char]34 + $target + [char]34"+
+                "; $arguments='/SILENT /NORESTART /FORCECLOSEAPPLICATIONS /LAUNCHERUPDATE=1 /DIR=' + [char]34 + $target + [char]34"+
                 "; Add-Type -AssemblyName System.Windows.Forms; try{$setup=Start-Process -FilePath $installer -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $installer) -PassThru -Wait; if($setup.ExitCode -ne 0){[System.Windows.Forms.MessageBox]::Show('Installer exited with code '+$setup.ExitCode,'Engraved Hours',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error)} else {Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath (Split-Path -Parent $installer) -Force -Recurse -ErrorAction SilentlyContinue}} catch {[System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'Engraved Hours update failed',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error)}";
             string encoded=Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
             var runner=new ProcessStartInfo {
@@ -252,6 +252,7 @@ namespace EngravedHours {
                 status.Text="Installing update…";
                 StartInstallerAfterExit(installer);
                 Close();
+                Environment.Exit(0);
             }catch(OperationCanceledException){if(!IsDisposed)status.Text="Update check timed out. You can still play.";}
             catch(Exception ex){if(!IsDisposed)status.Text="Update unavailable. "+ex.Message;}
             finally{if(!IsDisposed)SetDownloading(false);}

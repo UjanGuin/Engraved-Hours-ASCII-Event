@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$SignTool,
     [Parameter(Mandatory)][string]$RcEdit,
     [string]$SigningThumbprint = '446F9F366BAEDA6BF9A2CAEF99099C7F1D647543',
-    [string]$Version = '3.4.4'
+    [string]$Version = '3.4.5'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -41,8 +41,11 @@ try {
     Run $Godot @('--headless','--editor','--import','--path',(Join-Path $repo 'Game'))
     Run $Godot @('--headless','--quiet','--path',(Join-Path $repo 'Game'),'--export-release','Windows Desktop',$game)
 } finally { [IO.File]::WriteAllText($projectFile,$originalProject) }
-Run $RcEdit @($game,'--set-icon',(Join-Path $PSScriptRoot 'Hourglass.ico'),'--set-version-string','ProductName','Engraved Hours','--set-version-string','FileDescription','Engraved Hours','--set-product-version',$fileVersion,'--set-file-version',$fileVersion)
-SignFile $game
+$versionedGame = Join-Path $stage 'EngravedHours.exe'
+Copy-Item $game $versionedGame -Force
+Run $RcEdit @($versionedGame,'--set-icon',(Join-Path $PSScriptRoot 'Hourglass.ico'),'--set-version-string','ProductName','Engraved Hours','--set-version-string','FileDescription','Engraved Hours','--set-product-version',$fileVersion,'--set-file-version',$fileVersion)
+SignFile $versionedGame
+Copy-Item $versionedGame $game -Force
 Copy-Item (Join-Path $repo 'Game/Godot-licenses.txt') $app
 Copy-Item (Join-Path $repo 'LICENSE') $app
 Copy-Item "$PSScriptRoot/*.cs","$PSScriptRoot/Hourglass.ico","$PSScriptRoot/launcher.manifest","$PSScriptRoot/cover.jpg" $stage

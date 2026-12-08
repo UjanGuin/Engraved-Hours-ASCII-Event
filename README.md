@@ -17,7 +17,7 @@ Run the installer, then open **Engraved Hours** from Start and choose **Play**. 
 
 Setup detects the monitor's current resolution, active refresh rate, and highest supported refresh rate at that resolution. The launcher’s **Display settings** lets you lower the frame-rate limit and render resolution. VSync follows the refresh rate selected in Windows. Actual frame rate depends on the hardware.
 
-The launcher checks GitHub Releases when it opens. When a newer release is available, it shows the notes and asks before downloading. It verifies the installer against the current publisher’s signing key before starting the update. The game can also be launched offline.
+The launcher checks GitHub Releases when it opens. When a newer release is available, it shows the notes and asks before downloading. It verifies the installer against the current publisher’s signing key, exits, and then updates. The game can also be launched offline.
 
 The Windows builds use a self-signed publisher certificate. Windows may display an unknown-publisher or SmartScreen prompt. The portable package includes the public certificate. Verify downloaded files against `release/SHA256SUMS.txt`.
 
