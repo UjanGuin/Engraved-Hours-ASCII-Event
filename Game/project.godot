@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Engraved Hours"
-config/version="3.5.1"
+config/version="3.6.9"
 run/main_scene="res://arena.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://art/hourglass.png"
@@ -29,6 +29,10 @@ window/stretch/aspect="expand"
 
 text_editor/behavior/indent/type=0
 text_editor/behavior/indent/size=4
+
+[physics]
+
+common/physics_interpolation=true
 
 [rendering]
 

@@ -105,9 +105,10 @@ func _draw():
 		draw_rect(Rect2(p - Vector2(12, 21), Vector2(width + 24, 34)), BLACK)
 		words(p, game.notice, 19, WHITE)
 	words(Vector2(36, size.y - 35), "WASD  Move    Click  Attack    P  Switch    Space  Dash    Right click  Shield    Q  Knife    G  Hide    Esc  Pause", 16, MUTED)
-	var map_text := "MAP USED" if game.map_seen else "M  Map · one look"
+	var looks_left: int = maxi(0, 2 - game.map_looks)
+	var map_text := "M  Map · %d look left" % looks_left if looks_left > 0 else "MAP USED"
 	var map_width := mono.get_string_size(map_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	words(Vector2(size.x - map_width - 36, size.y - 35), map_text, 16, MUTED if game.map_seen else GOLD)
+	words(Vector2(size.x - map_width - 36, size.y - 35), map_text, 16, MUTED if looks_left == 0 else GOLD)
 	if game.story_run:
 		story_caption()
 		story_objective()

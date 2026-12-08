@@ -70,8 +70,8 @@ func setup(host):
 	add_child(danger)
 	hide()
 
-func box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color):
-	return game.street.part(parent, "box", at, dimensions, color)
+func box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color, rotation := Vector3.ZERO):
+	return game.street.part(parent, "box", at, dimensions, color, rotation)
 
 func build_gate():
 	for side in [-1, 1]:
@@ -111,6 +111,33 @@ func build_mansion():
 		for x in [2.6, 5.5, 8.4]:
 			box(mansion, Vector3(side * x, 3.7, 3.53), Vector3(.26, 6.5, .33), EDGE)
 			box(mansion, Vector3(side * x, 5.1, 3.77), Vector3(.46, 1.33, .12), GOLD.darkened(.38))
+		# Lighted windows and carved pillars make the entrance read as a palace.
+		for x in [5.5, 8.4]:
+			var window: MeshInstance3D = box(mansion, Vector3(side * x, 2.95, 3.57), Vector3(.92, 1.56, .08), Color("#754d37"))
+			var glass: StandardMaterial3D = window.material_override
+			glass.emission_enabled = true
+			glass.emission = Color("#c47c42")
+			glass.emission_energy_multiplier = .38
+			box(mansion, Vector3(side * x, 2.95, 3.64), Vector3(.1, 1.52, .06), GOLD.darkened(.22))
+			box(mansion, Vector3(side * x, 2.95, 3.65), Vector3(.88, .1, .06), GOLD.darkened(.22))
+		box(mansion, Vector3(side * 2.95, 2.12, 3.51), Vector3(.3, 4.2, .42), STONE.lightened(.1))
+		box(mansion, Vector3(side * 2.95, 4.28, 3.53), Vector3(.48, .2, .6), GOLD)
+		box(mansion, Vector3(side * 2.95, .2, 3.53), Vector3(.54, .35, .64), EDGE)
+		box(mansion, Vector3(side * 4.0, 2.5, 3.75), Vector3(.3, .85, .3), GOLD.darkened(.3))
+		var lamp: MeshInstance3D = game.street.part(mansion, "ball", Vector3(side * 4.0, 2.85, 3.75), Vector3(.32, .42, .26), Color("#efb76d"))
+		var lamp_mat: StandardMaterial3D = lamp.material_override
+		lamp_mat.emission_enabled = true
+		lamp_mat.emission = Color("#ef963f")
+		lamp_mat.emission_energy_multiplier = 1.1
+	box(mansion, Vector3(0, 4.52, 3.5), Vector3(6.05, .28, .48), EDGE)
+	box(mansion, Vector3(0, 4.68, 3.53), Vector3(5.72, .1, .43), GOLD.darkened(.18))
+	box(mansion, Vector3(0, 5.12, 3.46), Vector3(.77, .77, .2), GOLD, Vector3(0, 0, PI / 4.0))
+	box(mansion, Vector3(0, 5.12, 3.59), Vector3(.38, .38, .08), Color("#733a3d"), Vector3(0, 0, PI / 4.0))
+	box(mansion, Vector3(-.55, 5.05, 3.48), Vector3(.38, .38, .18), EDGE)
+	box(mansion, Vector3(.55, 5.05, 3.48), Vector3(.38, .38, .18), EDGE)
+	for side in [-1, 1]:
+		box(mansion, Vector3(side * 8.4, 10.55, -.6), Vector3(1.3, .3, 1.4), GOLD.darkened(.24))
+		game.street.part(mansion, "cone", Vector3(side * 8.4, 11.35, -.6), Vector3(.68, 1.35, .72), STONE.lightened(.12))
 	for i in 3:
 		box(mansion, Vector3(0, .09 + i * .088, 5.6 - i * .42), Vector3(4.5, .17 + i * .176, .53), EDGE)
 
@@ -293,7 +320,7 @@ func defeated(role: String):
 		lines.clear()
 		caption_left = 0.0
 		start_lines(["The demon king is gone.", "Lini! You're safe.", "Lini: Let's go home."])
-		lini = game.street.person(Color("#aa768a"), false, false)
+		lini = game.street.girl_person(Color("#956b78"))
 		lini.position = local(MANSION + Vector2(0, .85))
 		reunion = local(DOOR - Vector2(0, 5.0))
 		var hero_route := route(game.hero.position + origin())

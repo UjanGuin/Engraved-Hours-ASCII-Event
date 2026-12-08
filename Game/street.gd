@@ -129,3 +129,43 @@ func person(cloth: Color, hat: bool, armed: bool) -> Node3D:
 		if armed and side > 0:
 			equip_sword(arm)
 	return actor
+
+func girl_person(cloth: Color) -> Node3D:
+	var actor := Node3D.new()
+	add_child(actor)
+	var body := Node3D.new()
+	body.name = "Body"
+	actor.add_child(body)
+	# Long tunic, trousers and scarf keep her silhouette modest and easy to read.
+	for side in [-1, 1]:
+		var leg := Node3D.new()
+		leg.name = "LegL" if side < 0 else "LegR"
+		body.add_child(leg)
+		leg.position = Vector3(side * .17, .78, 0)
+		part(leg, "cylinder", Vector3(0, -.29, 0), Vector3(.22, .6, .22), Color("#36393e"))
+		part(leg, "box", Vector3(0, -.62, -.06), Vector3(.25, .19, .38), Color("#282d33"))
+	part(body, "flare", Vector3(0, 1.02, 0), Vector3(.96, 1.0, .64), cloth)
+	part(body, "flare", Vector3(0, 1.55, 0), Vector3(.66, .58, .5), cloth.lightened(.12))
+	part(body, "box", Vector3(0, 1.28, -.34), Vector3(.67, .1, .08), Color("#d2b17d"))
+	part(body, "box", Vector3(-.13, 1.52, -.32), Vector3(.15, .69, .08), Color("#c4aeb0"), Vector3(0, 0, -.3))
+	# Hair falls behind the shoulders, with front locks framing the face.
+	part(body, "ball", Vector3(0, 1.99, .11), Vector3(.62, .72, .51), Color("#30262a"))
+	part(body, "ball", Vector3(0, 2.13, -.04), Vector3(.53, .56, .47), Color("#b69682"))
+	part(body, "ball", Vector3(0, 2.37, -.01), Vector3(.58, .34, .51), Color("#30262a"))
+	for side in [-1, 1]:
+		part(body, "box", Vector3(side * .255, 1.94, -.12), Vector3(.16, .67, .31), Color("#30262a"), Vector3(0, 0, side * -.08))
+		part(body, "box", Vector3(side * .115, 2.33, -.235), Vector3(.21, .14, .08), Color("#30262a"), Vector3(0, 0, side * -.22))
+		part(body, "ball", Vector3(side * .14, 2.12, -.265), Vector3(.075, .09, .035), Color("#f3e6d5"))
+		part(body, "ball", Vector3(side * .14, 2.12, -.291), Vector3(.04, .055, .02), Color("#405869"))
+	part(body, "box", Vector3(0, 2.02, -.275), Vector3(.055, .1, .045), Color("#9a7869"))
+	part(body, "box", Vector3(0, 1.94, -.289), Vector3(.1, .035, .025), Color("#874d55"))
+	part(body, "ball", Vector3(-.3, 2.0, -.14), Vector3(.08, .12, .08), Color("#d1ad71"))
+	part(body, "ball", Vector3(.3, 2.0, -.14), Vector3(.08, .12, .08), Color("#d1ad71"))
+	for side in [-1, 1]:
+		var arm := Node3D.new()
+		arm.name = "OffArm" if side < 0 else "SwordArm"
+		body.add_child(arm)
+		arm.position = Vector3(side * .37, 1.59, 0)
+		part(arm, "flare", Vector3(0, -.23, 0), Vector3(.24, .51, .24), cloth)
+		part(arm, "ball", Vector3(0, -.49, -.02), Vector3(.19, .21, .19), Color("#b69682"))
+	return actor

@@ -7,6 +7,8 @@ A lone swordsman, an endless dark arena, and a world drawn in letters. Read an a
 
 Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. In Face the Truth, the palace journey is marked as **1,000 km**. The fastest direct route takes about ten minutes; fights and detours add travel time.
 
+Click the swordsman on the title screen to choose from four outfits. Costumes are visual only and do not change strength.
+
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
 
 ## Play on Windows
@@ -34,7 +36,7 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 | Throw a knife | Q |
 | Activate a stored shield | Right mouse button |
 | Camouflage | Stand still and hold G |
-| Open the map once per run | M |
+| View the map | It opens at the start; press M once more during the run |
 | Zoom | Mouse wheel |
 | Pause | Esc |
 

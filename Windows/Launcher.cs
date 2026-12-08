@@ -136,7 +136,7 @@ namespace EngravedHours {
                 prefs.Height=size.SelectedIndex==0?0:m.Sizes[size.SelectedIndex-1].Height;
                 try{prefs.Save(m);Home();status.Text="Display settings saved.";}catch(IOException ex){status.Text=ex.Message;}
             },true);
-            ButtonAt("Back",210,333,204,delegate{Home();});
+            ButtonAt("←  Back",210,333,204,delegate{Home();},true);
         }
         void Notes() {
             ClearPage();LabelAt("Release notes",0,52,26,paper,true);
@@ -155,7 +155,7 @@ namespace EngravedHours {
             notes.ViewChanged+=delegate{rail.UpdateView(notes.FirstLine,notes.TotalLines,notes.VisibleLines);};
             content.Controls.Add(rail);
             rail.UpdateView(notes.FirstLine,notes.TotalLines,notes.VisibleLines);
-            ButtonAt("Back",0,333,165,delegate{Home();});
+            ButtonAt("←  Back",0,333,165,delegate{Home();},true);
         }
         static string RtfText(string value) {
             var text=new StringBuilder();

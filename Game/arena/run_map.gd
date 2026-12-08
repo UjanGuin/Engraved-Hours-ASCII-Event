@@ -9,7 +9,6 @@ const MAP_INK := Color("#19130e")
 const MAP_FIELD := Color("#211910")
 const MAP_EDGE := Color("#977448")
 const MAP_LINE := Color("#493823")
-const MAP_LAND := Color("#2c2116")
 
 func _ready():
 	var shade := ColorRect.new()
@@ -21,6 +20,7 @@ func _ready():
 	var stack: VBoxContainer = game.ui.vbox(panel, 10)
 	stack.add_child(game.ui.text("Route map" if game.story_run else "Arena map", 36, PAPER, game.ui.serif))
 	var subtitle := "Face the Truth  ·  1,000 km to the palace" if game.story_run else "Practice  ·  Arena and supplies"
+	subtitle += "  ·  one more look remains" if game.map_looks == 1 else "  ·  this is your final look"
 	stack.add_child(game.ui.text(subtitle, 17, SILVER))
 	var chart := Control.new()
 	chart.custom_minimum_size = Vector2(920, 385)
@@ -120,6 +120,8 @@ func marker(chart: Control, at: Vector2, kind: String):
 		"gate":
 			chart.draw_rect(Rect2(at - Vector2(6, 5), Vector2(12, 10)), SILVER)
 			chart.draw_line(at + Vector2(-5, -8), at + Vector2(5, -8), GOLD, 2)
+		"spawn":
+			chart.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0)]), PAPER)
 		"mansion":
 			chart.draw_rect(Rect2(at - Vector2(8, 7), Vector2(16, 14)), Color("#b9a477"))
 			chart.draw_line(at + Vector2(-9, -8), at, GOLD, 2)
@@ -155,34 +157,18 @@ func draw_map(chart: Control):
 	var points := current_world_points(at, origin)
 	var world := map_bounds(points)
 
-	# Hand-drawn land shapes and curved sea marks give the route chart an old-map feel.
-	var landforms := [
-		[Vector2(.02, .10), Vector2(.21, .05), Vector2(.34, .12), Vector2(.30, .23), Vector2(.39, .31), Vector2(.29, .40), Vector2(.35, .51), Vector2(.24, .61), Vector2(.28, .73), Vector2(.16, .86), Vector2(.03, .80), Vector2(.09, .65), Vector2(.01, .52)],
-		[Vector2(.98, .13), Vector2(.83, .08), Vector2(.72, .16), Vector2(.76, .28), Vector2(.66, .37), Vector2(.73, .48), Vector2(.64, .60), Vector2(.77, .67), Vector2(.71, .81), Vector2(.88, .89), Vector2(.98, .78), Vector2(.92, .63), Vector2(1.0, .48)]
-	]
-	for shape in landforms:
-		var land := PackedVector2Array()
-		for uv in shape: land.append(plot.position + uv * plot.size)
-		chart.draw_colored_polygon(land, MAP_LAND)
-		land.append(land[0])
-		chart.draw_polyline(land, Color("#735a37"), 1.2, true)
+	# Subtle curved ink strokes decorate the chart margins without implying false landmarks.
 	for band in range(10):
-		var sea_line := PackedVector2Array()
+		var left_line := PackedVector2Array()
+		var right_line := PackedVector2Array()
 		for step_id in range(41):
 			var t := float(step_id) / 40.0
-			var x := plot.position.x + plot.size.x * t
-			var y := plot.position.y + plot.size.y * (float(band + 1) / 11.0) + sin(t * TAU * 1.6 + band * .82) * 3.2
-			sea_line.append(Vector2(x, y))
-		chart.draw_polyline(sea_line, Color("#59452d55"), 1.0, true)
-	for side in [-1, 1]:
-		for ridge in range(5):
-			var contour := PackedVector2Array()
-			for step_id in range(29):
-				var t := float(step_id) / 28.0
-				var x := plot.position.x + plot.size.x * (0.04 + t * .29) if side < 0 else plot.position.x + plot.size.x * (.67 + t * .29)
-				var y := plot.position.y + plot.size.y * (.12 + float(ridge) * .15) + sin(t * TAU + ridge * .7) * 5.0
-				contour.append(Vector2(x, y))
-			chart.draw_polyline(contour, Color("#81674466"), 1.0, true)
+			var y := plot.position.y + plot.size.y * (float(band + 1) / 11.0)
+			var ripple := sin(t * TAU * 1.4 + band * .72) * 2.0
+			if t <= .36: left_line.append(Vector2(plot.position.x + plot.size.x * t, y + ripple))
+			if t >= .64: right_line.append(Vector2(plot.position.x + plot.size.x * t, y + ripple))
+		chart.draw_polyline(left_line, Color("#59452d55"), 1.0, true)
+		chart.draw_polyline(right_line, Color("#59452d55"), 1.0, true)
 	draw_compass(chart, plot.position + Vector2(47, 47))
 
 	if game.story_run:
@@ -190,8 +176,7 @@ func draw_map(chart: Control):
 		for step_id in range(41):
 			var t := float(step_id) / 40.0
 			var y := lerpf(story.GATE.y, story.MANSION.y, t)
-			var bend := sin(t * TAU * 1.4) * plot.size.x * .012
-			route_line.append(project(Vector2(bend * world.size.x / plot.size.x, y), world, plot))
+			route_line.append(project(Vector2(0, y), world, plot))
 		chart.draw_polyline(route_line, Color("#5c482e"), 8.0, true)
 		for step_id in range(route_line.size() - 1):
 			if step_id % 2 == 0: chart.draw_line(route_line[step_id], route_line[step_id + 1], GOLD, 1.5, true)
@@ -213,25 +198,11 @@ func draw_map(chart: Control):
 
 	var used_symbols: Array[Rect2] = []
 	var label_jobs: Array[Dictionary] = []
-	var symbol_offsets := [Vector2.ZERO, Vector2(-16, -15), Vector2(16, -15), Vector2(-16, 15), Vector2(16, 15), Vector2(0, -23), Vector2(0, 23), Vector2(-23, 0), Vector2(23, 0), Vector2(-30, -22), Vector2(30, 22)]
 	for entry in entries:
 		var exact: Vector2 = project(entry.point, world, plot)
-		var placed := exact
-		for offset in symbol_offsets:
-			var candidate: Vector2 = exact + offset
-			var bounds := Rect2(candidate - Vector2(11, 11), Vector2(22, 22))
-			var collision := not plot.grow(-2).encloses(bounds)
-			for other in used_symbols:
-				if bounds.intersects(other):
-					collision = true
-					break
-			if not collision:
-				placed = candidate
-				break
-		if placed.distance_to(exact) > 1.0: chart.draw_line(exact, placed, MAP_EDGE, 1.0, true)
-		marker(chart, placed, entry.kind)
-		used_symbols.append(Rect2(placed - Vector2(11, 11), Vector2(22, 22)))
-		if not entry.name.is_empty(): label_jobs.append({"at": placed, "name": entry.name, "color": GOLD if entry.kind in ["pistol", "knives", "ammo"] else PAPER})
+		marker(chart, exact, entry.kind)
+		used_symbols.append(Rect2(exact - Vector2(11, 11), Vector2(22, 22)))
+		if not entry.name.is_empty(): label_jobs.append({"at": exact, "name": entry.name, "color": GOLD if entry.kind in ["pistol", "knives", "ammo"] else PAPER})
 
 	var occupied_labels: Array[Rect2] = []
 	for reserved in used_symbols: occupied_labels.append(reserved)
