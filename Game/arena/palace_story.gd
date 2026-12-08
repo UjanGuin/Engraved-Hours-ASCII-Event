@@ -2,6 +2,7 @@ extends Node3D
 
 const GATE := Vector2(0, 14)
 const TRAVEL_SECONDS := 10.0 * 60.0
+const JOURNEY_KM := 2000.0
 const APPROACH_DISTANCE := 19.0
 # Ten minutes of forward movement at 4.8 m/s, plus 86 full dashes at 19 m/s for .21 s.
 const ROUTE_DISTANCE := TRAVEL_SECONDS * 4.8 + 86.0 * (19.0 - 4.8) * .21
@@ -118,6 +119,11 @@ func origin() -> Vector3:
 
 func route(at: Vector3) -> Vector2:
 	return Vector2(at.dot(right), at.dot(forward))
+
+func journey_km(at: Vector2) -> int:
+	var route_length := DOOR.y - GATE.y
+	var travelled := clampf(at.y - GATE.y, 0.0, route_length)
+	return ceili(JOURNEY_KM * (route_length - travelled) / route_length)
 
 func world(at: Vector2) -> Vector3:
 	return right * at.x + forward * at.y

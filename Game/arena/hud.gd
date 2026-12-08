@@ -132,10 +132,12 @@ func story_objective():
 	var target: Vector2 = story.DOOR if story.inside else story.GATE
 	var here: Vector2 = story.route(game.hero.position + story.origin())
 	var delta := target - here
-	var label := "PALACE GATE" if not story.inside else "MANSION"
+	var label := "PALACE" if not story.inside else "MANSION"
 	if delta.length() >= 5:
 		var arrows := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
-		label += "  %s  %dm" % [arrows[posmod(roundi(atan2(delta.x, delta.y) / (PI / 4.0)), 8)], roundi(delta.length())]
+		label += "  %s" % arrows[posmod(roundi(atan2(delta.x, delta.y) / (PI / 4.0)), 8)]
+	var distance_km: int = story.journey_km(here)
+	label += "  ·  %s km" % ("2,000" if distance_km >= 2000 else str(distance_km))
 	var width := mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var at := Vector2((size.x - width) * .5, 52)
 	draw_rect(Rect2(at - Vector2(12, 22), Vector2(width + 24, 32)), BLACK)

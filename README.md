@@ -5,7 +5,7 @@ A lone swordsman, an endless dark arena, and a world drawn in letters. Read an a
 - **Practice** keeps the original endless arena.
 - **Face the Truth** follows a swordsman into the palace to rescue Lini. Defeat the gate guards, survive the courtyard, and face the demon king at the mansion.
 
-Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. The fastest direct route to the mansion takes about ten minutes. Fights and detours add travel time.
+Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. In Face the Truth, the palace journey is marked as **2,000 km**. The fastest direct route takes about ten minutes; fights and detours add travel time.
 
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
 
