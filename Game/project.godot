@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Engraved Hours"
-config/version="3.5.0"
+config/version="3.5.1"
 run/main_scene="res://arena.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://art/hourglass.png"

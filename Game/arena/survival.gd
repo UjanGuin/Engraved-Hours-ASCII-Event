@@ -187,6 +187,8 @@ func title_screen():
 	add_mode_choices(buttons, "Face the Truth", true)
 	add_mode_choices(buttons, "Practice", false)
 	var quit := ui.button(buttons, "Quit", func(): get_tree().quit())
+	quit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	quit.custom_minimum_size.x = 180
 	shape_mode_button(quit, 15, 15)
 	camera_view(1.0, true)
 	hud.queue_redraw()
