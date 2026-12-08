@@ -5,7 +5,7 @@ const SPEED:= 15.0
 const RANGE:= 9.0
 const INTERVAL:= 0.52
 const PRACTICE_STALL := Vector2(38.0, 0.0)
-const PALACE_DIAGONAL := Vector2(34.0, 34.0)
+const PALACE_STALL_ROUTE := Vector2(11.0, 1260.0)
 const AMMO_PRICE:= 6
 const REFILL:= 10
 const AMMO_OFFSET:= Vector3(4.6, 0, 3.4)
@@ -58,7 +58,7 @@ func reset():
 func place_stall():
 	var spacing: float = 2.0 * game.GRID
 	var origin: Vector3 = Vector3(game.map_origin.x, 0, game.map_origin.y) * game.GRID
-	var route: Vector2 = game.story.GATE + PALACE_DIAGONAL if game.story_run else PRACTICE_STALL
+	var route: Vector2 = PALACE_STALL_ROUTE if game.story_run else PRACTICE_STALL
 	stall.position = game.story.local(route)
 	stall.visible = not owned
 	var relative: Vector3 = game.hero.position + origin - AMMO_OFFSET

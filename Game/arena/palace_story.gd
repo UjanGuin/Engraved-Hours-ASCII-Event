@@ -2,14 +2,14 @@ extends Node3D
 
 const GATE := Vector2(0, 14)
 const TRAVEL_SECONDS := 10.0 * 60.0
-const JOURNEY_KM := 2000.0
+const JOURNEY_KM := 1000.0
 const APPROACH_DISTANCE := 19.0
 # Ten minutes of forward movement at 4.8 m/s, plus 86 full dashes at 19 m/s for .21 s.
 const ROUTE_DISTANCE := TRAVEL_SECONDS * 4.8 + 86.0 * (19.0 - 4.8) * .21
 const DOOR := Vector2(0, ROUTE_DISTANCE + APPROACH_DISTANCE)
 const MANSION := DOOR + Vector2(0, 4.9)
 const FOYER_HALF := 2.6
-const KNIFE_ROOM := MANSION + Vector2(0, .2)
+const KNIFE_STALL_ROUTE := Vector2(-1.0, 300.0)
 const GATE_HALF := 3.5
 const WALL_STEP := 4.0
 const BOSS_RANGE := 4.1

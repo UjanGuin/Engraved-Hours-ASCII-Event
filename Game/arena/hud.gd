@@ -137,7 +137,7 @@ func story_objective():
 		var arrows := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
 		label += "  %s" % arrows[posmod(roundi(atan2(delta.x, delta.y) / (PI / 4.0)), 8)]
 	var distance_km: int = story.journey_km(here)
-	label += "  ·  %s km" % ("2,000" if distance_km >= 2000 else str(distance_km))
+	label += "  ·  %s km" % ("1,000" if distance_km >= 1000 else str(distance_km))
 	var width := mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var at := Vector2((size.x - width) * .5, 52)
 	draw_rect(Rect2(at - Vector2(12, 22), Vector2(width + 24, 32)), BLACK)

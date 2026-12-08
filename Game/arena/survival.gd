@@ -186,7 +186,8 @@ func title_screen():
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_mode_choices(buttons, "Face the Truth", true)
 	add_mode_choices(buttons, "Practice", false)
-	ui.button(buttons, "Quit", func(): get_tree().quit())
+	var quit := ui.button(buttons, "Quit", func(): get_tree().quit())
+	shape_mode_button(quit, 15, 15)
 	camera_view(1.0, true)
 	hud.queue_redraw()
 
@@ -197,9 +198,9 @@ func add_mode_choices(parent: Control, name: String, with_story: bool):
 	var label := ui.text(name, 20, ui.PALE, ui.serif)
 	label.custom_minimum_size.x = 170
 	row.add_child(label)
-	var simple := ui.button(row, "Simple", begin.bind(with_story, false), with_story)
+	var simple := ui.button(row, "Simple", begin.bind(with_story, false))
 	shape_mode_button(simple, 19, 3)
-	var hard := ui.button(row, "Hard", begin.bind(with_story, true))
+	var hard := ui.button(row, "Hard", begin.bind(with_story, true), with_story)
 	shape_mode_button(hard, 3, 19)
 
 func shape_mode_button(button: Button, left_radius: int, right_radius: int):
@@ -384,11 +385,31 @@ func spawn_wave():
 		elif budget >= 5: tier = 1
 		var cost: int = 1 << tier
 		var a: float = angle + i * 0.74
-		var spawn := hero.position + Vector3(cos(a), 0, sin(a)) * run_rng.randf_range(7.0, 9.0)
-		if story_run: spawn = story.limit_motion(hero.position, spawn, 1.1)
+		var spawn := offscreen_enemy_spawn(Vector3(cos(a), 0, sin(a)))
 		add_foe(tier, spawn)
 		budget -= cost
 	wave += 1
+
+func offscreen_enemy_spawn(direction: Vector3) -> Vector3:
+	var ray := direction
+	ray.y = 0.0
+	if ray.length_squared() < 0.001: ray = facing
+	ray = ray.normalized()
+	var viewport := Vector2(surface.size)
+	var margin := minf(110.0, minf(viewport.x, viewport.y) * 0.12)
+	var safe_area := Rect2(Vector2.ONE * margin, viewport - Vector2.ONE * margin * 2.0)
+	var start_radius := maxf(camera.size * 1.8, 14.0)
+	var step := maxf(camera.size * 0.45, 3.0)
+	for direction_try in 16:
+		var candidate := hero.position + ray * start_radius
+		for distance_try in 28:
+			if story_run: candidate = story.limit_motion(hero.position, candidate, 1.1)
+			var check_at := candidate + Vector3.UP * 1.45
+			var screen_at := camera.unproject_position(check_at)
+			if camera.is_position_behind(check_at) or not safe_area.has_point(screen_at): return candidate
+			candidate += ray * step
+		ray = ray.rotated(Vector3.UP, TAU / 16.0)
+	return hero.position + ray * (start_radius + step * 28.0)
 
 func nearest_foe():
 	var nearest = null

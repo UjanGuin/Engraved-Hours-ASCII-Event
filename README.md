@@ -5,7 +5,7 @@ A lone swordsman, an endless dark arena, and a world drawn in letters. Read an a
 - **Practice** keeps the original endless arena.
 - **Face the Truth** follows a swordsman into the palace to rescue Lini. Defeat the gate guards, survive the courtyard, and face the demon king at the mansion.
 
-Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. In Face the Truth, the palace journey is marked as **2,000 km**. The fastest direct route takes about ten minutes; fights and detours add travel time.
+Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. In Face the Truth, the palace journey is marked as **1,000 km**. The fastest direct route takes about ten minutes; fights and detours add travel time.
 
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
 
@@ -48,8 +48,8 @@ When two blades meet during overlapping swings, they clash and both attacks stop
 
 - Defeating stronger attackers earns more score and coins. Power returns after a break from damage.
 - Walk over a shield with **6 coins** to collect it. You can store several. An activated shield lasts for **three hits or seven seconds**, whichever comes first.
-- The pistol costs **25 coins** and comes with **20 rounds**. It sits a short distance to the right in Practice. In Face the Truth, look ahead and right at a 45° angle from the palace gate. When empty, find an ammo box to buy **10 rounds for 6 coins**.
-- Walk over the knife stand with **30 coins** to buy **three throwing knives**. Find it forward and left of spawn in Practice or inside the mansion in Face the Truth. One knife can defeat a basic enemy.
+- The pistol costs **25 coins** and comes with **20 rounds**. It sits a short distance to the right in Practice. In Face the Truth, look ahead and to the right along the route. When empty, find an ammo box to buy **10 rounds for 6 coins**.
+- Walk over the knife stand with **30 coins** to buy **three throwing knives**. Find it forward and left of spawn in Practice or near the start of the route in Face the Truth. One knife can defeat a basic enemy.
 - Camouflage lasts up to **three seconds** and recharges in **30 seconds**. Moving or attacking reveals you.
 
 ## Build from source

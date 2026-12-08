@@ -74,7 +74,7 @@ func place_stall():
 	stall.visible = not owned
 
 func stall_route() -> Vector2:
-	return game.story.KNIFE_ROOM if game.story_run else PRACTICE_STALL
+	return game.story.KNIFE_STALL_ROUTE if game.story_run else PRACTICE_STALL
 
 func check_purchase():
 	if owned: return
@@ -94,7 +94,7 @@ func throw_knife():
 	if game.mode != "run" or cooldown > 0.0 or game.swing > 0.0: return
 	if count == 0:
 		if owned: game.message("No knives left")
-		else: game.message("Find throwing knives inside the mansion" if game.story_run else "Find throwing knives forward and left of spawn")
+		else: game.message("Find throwing knives near the start" if game.story_run else "Find throwing knives forward and left of spawn")
 		return
 	var direction: Vector3 = game.attack_direction(RANGE)
 	if direction.is_zero_approx(): return
