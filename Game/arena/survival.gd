@@ -10,6 +10,7 @@ const VITALS = [24, 48, 96]
 const TINT = [Color("#bc6959"), Color("#cf8557"), Color("#dfb174")]
 const PITCH = Vector3(7.8, 6.7, 15.5)
 const GRID = 13.0
+const SLATE_TILES := Vector2i(10, 20)
 const ASCII_CELL_SCALE := 0.84
 var hud:= Overlay.new()
 var pistol:= preload("res://arena/sidearm.gd").new()
@@ -19,7 +20,13 @@ var foes: Array = []
 var shops: Array[Node3D] = []
 var cells: Array[Vector2i] = []
 var exhausted: Dictionary = {}
-var map_origin:= Vector2i.ZERO
+var slate := ShaderMaterial.new()
+var map_origin := Vector2i.ZERO:
+	set(value):
+		map_origin = value
+		# Keep the stone IDs stable and small even on very long runs.
+		var chunk := Vector2i(posmod(value.x, 256), posmod(value.y, 256))
+		slate.set_shader_parameter("tile_origin", Vector2((chunk * SLATE_TILES) % 256))
 var last_shop:= Vector2i(2147483647, 0)
 var score:= 0
 var coins:= 0
@@ -105,8 +112,8 @@ func setup_cast():
 	var ground:= PlaneMesh.new()
 	ground.size = Vector2(100, 100)
 	floor_mesh.mesh = ground
-	var slate:= ShaderMaterial.new()
 	slate.shader = preload("res://arena/slate.gdshader")
+	slate.set_shader_parameter("tiles_per_unit", Vector2(SLATE_TILES) / GRID)
 	floor_mesh.material_override = slate
 	street.add_child(floor_mesh)
 	hero = street.person(Color("#c9c7bd"), true, true)
@@ -179,6 +186,7 @@ func title_screen():
 	pistol.reset()
 	knives.reset()
 	mode = "title"
+	map_origin = Vector2i.ZERO
 	camera_at = Vector3( - 0.65, 1.18, 0.2)
 	hero.position = Vector3.ZERO
 	reveal()
@@ -346,8 +354,6 @@ func begin(with_story := false, with_hard := false):
 	last_seen = hero.position
 	last_shop = Vector2i(2147483647, 0)
 	facing = story.forward
-	hero.reset_physics_interpolation()
-	camera.reset_physics_interpolation()
 	Cut.reset(hero)
 	reveal()
 	face(hero, facing, 1.0)
@@ -356,6 +362,7 @@ func begin(with_story := false, with_hard := false):
 	if story_run: message("", 0.0)
 	else: message("Aim and left-click to swing your sword." if hard_mode else "Left-click to swing your sword.", 3.2)
 	camera_view(1.0, true)
+	street.reset_physics_interpolation()
 	show_map()
 
 func message(value: String, duration:= 1.3):
@@ -871,10 +878,14 @@ func shield_available(cell: Vector2i) -> bool:
 	if at.distance_squared_to(knives.stall_route()) < 64.0: return false
 	return not story_run or not story.mansion_blocked(at, 1.0)
 
+func hero_cell() -> Vector2i:
+	# Use a half-open range so an exact boundary cannot alternate between two cells.
+	return Vector2i(floori(hero.position.x / GRID + .5), floori(hero.position.z / GRID + .5))
+
 func update_shops():
 	pistol.place_stall()
 	knives.place_stall()
-	var here:= map_origin + Vector2i(roundi(hero.position.x / GRID), roundi(hero.position.z / GRID))
+	var here := map_origin + hero_cell()
 	var index:= 0
 	for y in range(-1, 2):
 		for x in range(-1, 2):
@@ -927,7 +938,29 @@ func dash(dir:Vector3):
 	dash_left=DASH_TIME
 	dash_cooldown=DASH_COOLDOWN
 
+func recenter_world():
+	var shift := hero_cell()
+	if shift != Vector2i.ZERO:
+		var offset:= Vector3(shift.x * GRID, 0, shift.y * GRID)
+		map_origin += shift
+		hero.position -= offset
+		camera_at -= offset
+		camera.position -= offset
+		if frost_shield.visible: frost_shield.position -= offset
+		last_seen -= offset
+		for f in foes: f.body.position -= offset
+		pistol.rebase(offset)
+		knives.rebase(offset)
+		effects.shift(offset)
+		if story_run:
+			story.danger.position -= offset
+			story.refresh_geometry(true)
+		update_shops()
+		street.reset_physics_interpolation()
+
 func tick_run(dir: Vector3, dt: float):
+	# Rebase the previous pose before advancing, so interpolation keeps this step's motion.
+	recenter_world()
 	if shield > 0:
 		shield_left -= dt
 		if shield_left <= 1e-09:
@@ -942,23 +975,6 @@ func tick_run(dir: Vector3, dt: float):
 	if burst>0.: move_fighter(hero,dash_direction*19.*burst)
 	move_fighter(hero,dir*4.8*(dt-burst))
 	var speed:Vector3=(hero.position-before)/maxf(dt,.00001)
-	var shift:= Vector2i(roundi(hero.position.x / GRID), roundi(hero.position.z / GRID))
-	if shift != Vector2i.ZERO:
-		var offset:= Vector3(shift.x * GRID, 0, shift.y * GRID)
-		map_origin += shift
-		hero.position -= offset
-		camera_at -= offset
-		camera.position -= offset
-		last_seen -= offset
-		for f in foes: f.body.position -= offset
-		pistol.rebase(offset)
-		knives.rebase(offset)
-		effects.shift(offset)
-		if story_run:
-			story.danger.position -= offset
-			story.refresh_geometry(true)
-		update_shops()
-		street.reset_physics_interpolation()
 	for key in exhausted.keys():
 		if exhausted[key] <= timer:
 			exhausted.erase(key)
@@ -1005,6 +1021,7 @@ func tick_run(dir: Vector3, dt: float):
 func _physics_process(dt):
 	if mode == "run": tick_run(move_input(), dt)
 	elif mode == "ending": story.tick_ending(dt)
+	if mode in ["run", "ending"]: camera_view(dt)
 
 func _process(dt):
 	if mode == "title":
@@ -1012,7 +1029,7 @@ func _process(dt):
 		coat.update_motion(Vector3.ZERO,clock,dt)
 		hero.rotation.y = 2.55 + sin(clock * 0.31) * 0.43
 		pose(hero, 0.0, sin(clock * 1.8) * 0.09, 0.0, 0.0)
-	if mode in ["run", "title", "costumes", "ending"]: camera_view(dt)
+	if mode in ["title", "costumes"]: camera_view(dt)
 	hud.queue_redraw()
 
 func resume_run():
