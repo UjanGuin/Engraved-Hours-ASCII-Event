@@ -78,6 +78,7 @@ var story_zoom_locked := false
 var hard_mode := false
 var map_looks := 0
 var boss_shield_hits := 0
+const Outfits = preload("res://arena/outfits.gd")
 const COSTUME_BASE := Color("#c9c7bd")
 const COSTUME_PALETTES := [
 	[Color("#263744"), Color("#405968"), Color("#738693")],
@@ -87,8 +88,12 @@ const COSTUME_PALETTES := [
 ]
 const COSTUME_NAMES := ["Night Scout", "Royal Guard", "Desert Wanderer", "Forest Ranger"]
 var costume_materials: Dictionary = {}
-var costume_parts: Array[Node3D] = []
+var costume_parts: Array[Array] = []
 var costume_index := 0
+var outfit_controls: Control
+var outfit_label: Label
+var outfit_prev: Button
+var outfit_next: Button
 
 func _ready():
 	var args:= OS.get_cmdline_user_args()
@@ -119,7 +124,7 @@ func setup_cast():
 	hero = street.person(Color("#c9c7bd"), true, true)
 	var body:= hero.get_node("Body")
 
-	street.part(body, "cylinder", Vector3(0, 2.17, 0), Vector3(1.31, 0.038, 1.06), Color("#f4e7ce"), Vector3(0, 0, - 0.07))
+	street.part(body.get_node("Hat"), "cylinder", Vector3(0, 2.17, 0), Vector3(1.31, 0.038, 1.06), Color("#f4e7ce"), Vector3(0, 0, - 0.07))
 	street.part(body, "box", Vector3(0.1, 1.97, - 0.215), Vector3(0.095, 0.027, 0.045), Color("#fce3ad"))
 	for leg_name in ["LegL", "LegR"]:
 		var leg:= body.get_node(NodePath(leg_name))
@@ -135,8 +140,8 @@ func setup_cast():
 	for m: MeshInstance3D in hero.find_children("*", "MeshInstance3D", true, false):
 		var mat: StandardMaterial3D = m.material_override
 		if not coat_colors.has(mat): coat_colors[mat] = mat.albedo_color
-	apply_costume(costume_index)
 	body.add_child(coat)
+	apply_costume(costume_index)
 	street.add_child(effects)
 	effects.camera = camera
 	street.add_child(pistol)
@@ -209,7 +214,7 @@ func title_screen():
 	ui.anchored(stack, ui.layer, 0, 0.5, 0, 0.5, 64, -230, 550, 250)
 	stack.add_child(ui.text("Engraved Hours", 80, ui.PALE, ui.serif))
 	stack.add_child(ui.text("Simple aims at nearby enemies. Hard aims at the cursor.", 20, ui.MUTE, ui.normal, true))
-	stack.add_child(ui.text("Click the character to change his outfit.", 16, ui.GOLD))
+	stack.add_child(ui.text("Hover over the swordsman to change outfits.", 16, ui.GOLD))
 	var buttons:= ui.vbox(stack, 8)
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_mode_choices(buttons, "Face the Truth", true)
@@ -219,6 +224,7 @@ func title_screen():
 	quit.custom_minimum_size.x = 90
 	shape_mode_button(quit, 15, 15)
 	camera_view(1.0, true)
+	create_outfit_controls()
 	hud.queue_redraw()
 
 func build_costumes(body: Node3D):
@@ -226,36 +232,24 @@ func build_costumes(body: Node3D):
 		var outfit := Node3D.new()
 		outfit.name = COSTUME_NAMES[i].replace(" ", "")
 		body.add_child(outfit)
-		costume_parts.append(outfit)
+		costume_parts.append([outfit])
+		if i == 0:
+			costume_parts[i].append(body.get_node("Hat"))
+		else:
+			for arm in ["OffArm", "SwordArm"]:
+				var sleeve := Node3D.new()
+				body.get_node(NodePath(arm)).add_child(sleeve)
+				costume_parts[i].append(sleeve)
+				Outfits.sleeve(street, sleeve, i)
 		match i:
 			0:
 				street.part(outfit, "flare", Vector3(0, 1.57, .16), Vector3(.98, .74, .34), Color("#243643"))
 				street.part(outfit, "box", Vector3(0, 1.86, -.29), Vector3(.46, .16, .12), Color("#6c7779"))
 				street.part(outfit, "flare", Vector3(0, 2.28, .02), Vector3(.67, .28, .61), Color("#263a49"))
 				for side in [-1, 1]: street.part(outfit, "box", Vector3(side * .26, 2.02, .03), Vector3(.13, .48, .29), Color("#243643"))
-			1:
-				street.part(outfit, "box", Vector3(0, 1.54, -.302), Vector3(.72, .57, .12), Color("#762f38"))
-				street.part(outfit, "box", Vector3(0, 1.27, -.37), Vector3(.75, .11, .06), Color("#d0aa63"))
-				for side in [-1, 1]:
-					street.part(outfit, "ball", Vector3(side * .39, 1.74, -.02), Vector3(.32, .25, .32), Color("#d0aa63"))
-					street.part(outfit, "box", Vector3(side * .39, 1.57, .05), Vector3(.22, .42, .24), Color("#762f38"))
-				street.part(outfit, "flare", Vector3(0, 2.31, .03), Vector3(.69, .3, .62), Color("#762f38"))
-				street.part(outfit, "box", Vector3(0, 2.5, -.04), Vector3(.12, .28, .15), Color("#d0aa63"))
-			2:
-				street.part(outfit, "flare", Vector3(0, 1.47, .18), Vector3(1.02, .84, .43), Color("#896039"))
-				street.part(outfit, "box", Vector3(0, 1.87, -.31), Vector3(.67, .24, .1), Color("#4e7475"))
-				street.part(outfit, "box", Vector3(-.15, 1.58, -.4), Vector3(.18, .55, .08), Color("#4e7475"), Vector3(0, 0, -.42))
-				street.part(outfit, "ball", Vector3(0, 2.23, .02), Vector3(.64, .32, .61), Color("#a97c48"))
-				street.part(outfit, "box", Vector3(0, 2.29, -.24), Vector3(.65, .14, .26), Color("#4e7475"))
-			3:
-				street.part(outfit, "box", Vector3(0, 1.42, .25), Vector3(.73, .92, .19), Color("#314b3a"))
-				street.part(outfit, "box", Vector3(0, 1.53, -.3), Vector3(.14, .76, .1), Color("#a17a4c"), Vector3(0, 0, -.28))
-				street.part(outfit, "box", Vector3(0, 1.28, -.34), Vector3(.76, .13, .12), Color("#a17a4c"))
-				for side in [-1, 1]:
-					street.part(outfit, "ball", Vector3(side * .4, 1.74, 0), Vector3(.3, .22, .3), Color("#668154"))
-					street.part(outfit, "box", Vector3(side * .38, 1.95, .18), Vector3(.35, .55, .14), Color("#314b3a"), Vector3(0, 0, side * -.12))
-				street.part(outfit, "flare", Vector3(0, 2.28, .04), Vector3(.67, .34, .63), Color("#314b3a"))
-		outfit.visible = i == costume_index
+			1: Outfits.guard(street, outfit)
+			2: Outfits.wanderer(street, outfit)
+			3: Outfits.ranger(street, outfit)
 
 func apply_costume(index: int):
 	costume_index = posmod(index, COSTUME_NAMES.size())
@@ -265,30 +259,60 @@ func apply_costume(index: int):
 		var color: Color = palette[role]
 		coat_colors[mat] = color
 		mat.albedo_color = color.lerp(Color("#17191b"), camouflage)
-	for i in costume_parts.size(): costume_parts[i].visible = i == costume_index
+	coat.cloth.set_shader_parameter("outfit", costume_index)
+	for i in costume_parts.size():
+		for part in costume_parts[i]: part.visible = i == costume_index
 
-func character_bounds() -> Rect2:
-	var points := PackedVector2Array()
-	for x in [-.78, .78]:
-		for y in [0.0, 2.55]:
-			for z in [-.5, .5]: points.append(screen_pos(hero.to_global(Vector3(x, y, z))))
-	var low := points[0]
-	var high := points[0]
-	for point in points:
-		low = low.min(point)
-		high = high.max(point)
-	return Rect2(low, high - low).grow(24.0)
+func cycle_outfit(step: int):
+	apply_costume(costume_index + step)
+	outfit_label.text = COSTUME_NAMES[costume_index]
 
-func show_costumes():
-	mode = "costumes"
-	var actions: Array = []
-	for i in COSTUME_NAMES.size():
-		actions.append([COSTUME_NAMES[i], select_costume.bind(i), i == costume_index])
-	ui.page("CHARACTER OUTFITS", "Choose a look", "Pick a different outfit for your fighter. It changes how he looks, not his strength.", actions, title_screen)
+func outfit_arrow(step: int) -> Button:
+	var b := ui.button(outfit_controls, "<" if step < 0 else ">", cycle_outfit.bind(step))
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 28)
+	b.add_theme_color_override("font_color", ui.GOLD)
+	b.add_theme_color_override("font_hover_color", Color("#121719"))
+	b.add_theme_color_override("font_pressed_color", Color("#121719"))
+	b.add_theme_stylebox_override("normal", ui.slab(Color("#0b1115e8"), Color("#b19565"), 1))
+	b.add_theme_stylebox_override("hover", ui.slab(ui.GOLD))
+	b.add_theme_stylebox_override("pressed", ui.slab(ui.PALE))
+	b.size = Vector2(54, 54)
+	shape_mode_button(b, 27, 27)
+	return b
 
-func select_costume(index: int):
-	apply_costume(index)
-	title_screen()
+func create_outfit_controls():
+	outfit_controls = Control.new()
+	outfit_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.stretch(outfit_controls, ui.layer)
+	outfit_prev = outfit_arrow(-1)
+	outfit_next = outfit_arrow(1)
+	outfit_label = ui.text(COSTUME_NAMES[costume_index], 22, ui.PALE, ui.serif)
+	outfit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	outfit_label.add_theme_color_override("font_outline_color", Color("#05080b"))
+	outfit_label.add_theme_constant_override("outline_size", 5)
+	outfit_controls.add_child(outfit_label)
+	outfit_label.size = Vector2(290, 36)
+	outfit_controls.hide()
+
+func update_outfit_controls():
+	# Project the spine, independent of the idle turn, so arrows stay still.
+	var feet := screen_pos(hero.position)
+	var head := screen_pos(hero.position + Vector3.UP * 2.7)
+	var center := (feet + head) * .5
+	var height := feet.y - head.y
+	var radius := height * .30
+	var dress := Rect2(center.x-radius, head.y-12, radius*2., height+36.)
+	var cursor := get_local_mouse_position()
+	# Keep a continuous path from the fabric to both controls and the caption.
+	var reach := dress.grow_individual(96, 8, 96, 68) if outfit_controls.visible else dress
+	outfit_controls.visible = reach.has_point(cursor)
+	if not outfit_controls.visible: return
+	var distance := minf(radius + 50., size.x - center.x - 34.)
+	outfit_prev.position = (center - Vector2(distance, 0) - outfit_prev.size*.5).round()
+	outfit_next.position = (center + Vector2(distance, 0) - outfit_next.size*.5).round()
+	outfit_label.position = Vector2(center.x - outfit_label.size.x*.5, feet.y + 32.).round()
 
 func add_mode_choices(parent: Control, name: String, with_story: bool):
 	var row := HBoxContainer.new()
@@ -1029,7 +1053,8 @@ func _process(dt):
 		coat.update_motion(Vector3.ZERO,clock,dt)
 		hero.rotation.y = 2.55 + sin(clock * 0.31) * 0.43
 		pose(hero, 0.0, sin(clock * 1.8) * 0.09, 0.0, 0.0)
-	if mode in ["title", "costumes"]: camera_view(dt)
+		camera_view(dt)
+		update_outfit_controls()
 	hud.queue_redraw()
 
 func resume_run():
@@ -1072,11 +1097,6 @@ func _input(event):
 		elif event.keycode == KEY_SPACE: dash(move_input())
 		elif event.keycode == KEY_ENTER and mode == "title" and get_viewport().gui_get_focus_owner() == null:
 			begin(true)
-			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and mode == "title" and event.button_index == MOUSE_BUTTON_LEFT:
-		var cursor: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-		if cursor.x >= size.x * .60 and character_bounds().has_point(cursor):
-			show_costumes()
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and mode == "run":
 		var cursor: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position

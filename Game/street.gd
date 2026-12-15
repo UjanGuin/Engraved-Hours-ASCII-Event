@@ -114,9 +114,12 @@ func person(cloth: Color, hat: bool, armed: bool) -> Node3D:
 	part(body, "ball", Vector3(0, 1.99, 0), Vector3(0.46, 0.55, 0.44), Color("#b4a18b"))
 	part(body, "box", Vector3(0, 1.88, - 0.18), Vector3(0.4, 0.18, 0.16), DARK)
 	if hat:
-		part(body, "cylinder", Vector3(0, 2.18, 0), Vector3(1.2, 0.062, 0.98), cloth.lightened(0.32), Vector3(0, 0, - 0.07))
-		part(body, "flare", Vector3(0, 2.31, 0), Vector3(0.67, 0.31, 0.6), cloth)
-		part(body, "cylinder", Vector3(0, 2.22, 0), Vector3(0.65, 0.065, 0.6), BRASS)
+		var brim := Node3D.new()
+		brim.name = "Hat"
+		body.add_child(brim)
+		part(brim, "cylinder", Vector3(0, 2.18, 0), Vector3(1.2, 0.062, 0.98), cloth.lightened(0.32), Vector3(0, 0, - 0.07))
+		part(brim, "flare", Vector3(0, 2.31, 0), Vector3(0.67, 0.31, 0.6), cloth)
+		part(brim, "cylinder", Vector3(0, 2.22, 0), Vector3(0.65, 0.065, 0.6), BRASS)
 	else:
 		part(body, "ball", Vector3(0, 2.2, 0.045), Vector3(0.54, 0.39, 0.5), cloth.lightened(0.15))
 	for side in [-1, 1]:
