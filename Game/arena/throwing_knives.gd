@@ -60,6 +60,7 @@ func knife_model(parent: Node3D) -> Node3D:
 	return model
 
 func reset():
+	show()
 	count = 0
 	owned = false
 	at_stall = false

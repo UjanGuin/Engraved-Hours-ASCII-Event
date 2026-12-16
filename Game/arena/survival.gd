@@ -10,6 +10,7 @@ const VITALS = [24, 48, 96]
 const TINT = [Color("#bc6959"), Color("#cf8557"), Color("#dfb174")]
 const PITCH = Vector3(7.8, 6.7, 15.5)
 const GRID = 13.0
+const PALACE_PANORAMA := 101.0
 const REBASE_CELLS := 8
 var active_cell := Vector2i.ZERO
 const SLATE_TILES := Vector2i(10, 20)
@@ -506,6 +507,13 @@ func move_input() -> Vector3:
 	return movement.normalized()
 
 func camera_view(dt: float, snap:= false):
+	if mode == "ending":
+		story.frame_reunion(camera)
+		engraving.set_shader_parameter("cell", 6. * ASCII_CELL_SCALE)
+		return
+	if camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.near = .1
 	var focus:= hero.position + Vector3.UP * PLAYER_CENTER
 	if mode == "title": focus = hero.position + Vector3(-1.26, PLAYER_CENTER, 0.48)
 	var k:= 1.0 - exp( - dt * 10.0)
@@ -514,7 +522,7 @@ func camera_view(dt: float, snap:= false):
 	if story_run and not story_zoom_locked:
 		var at := story.route(hero.position + story.origin())
 		if not story.inside and at.distance_to(Story.GATE) < 14.0: target_zoom = maxf(zoom, 8.6)
-		elif is_instance_valid(story.lini) or (story.king != null and hero.position.distance_to(story.king.body.position) < 9.0): target_zoom = maxf(zoom, 9.2)
+		elif story.king != null and hero.position.distance_to(story.king.body.position) < 9.0: target_zoom = maxf(zoom, 9.2)
 		elif at.distance_to(Story.DOOR) < 14.0: target_zoom = maxf(zoom, 8.6)
 	camera.size = target_zoom if snap else lerpf(camera.size, target_zoom, k)
 	# Only manual zoom beyond the usual limit opens the palace panorama.
@@ -879,7 +887,7 @@ func receive_damage(value: float, from_king := false, source: Variant = null):
 	rest = 3.0
 	audio.play("hurt")
 	if power <= 0.0:
-		if perfect_mode and not from_king and perfect.revive(): return
+		if perfect_mode and not from_king and perfect.begin_revival(): return
 		finish_run()
 
 func wind_up(f, dt: float):
@@ -1234,6 +1242,7 @@ func tick_run(dir: Vector3, dt: float):
 
 func _physics_process(dt):
 	if mode == "run": tick_run(move_input(), dt)
+	elif mode == "reviving": perfect.tick_revival(dt)
 	elif mode == "ending": story.tick_ending(dt)
 	if mode in ["run", "ending"]: camera_view(dt)
 
@@ -1263,7 +1272,7 @@ func show_map():
 	ui.stretch(map, ui)
 
 func _input(event):
-	if not is_node_ready(): return
+	if not is_node_ready() or mode == "reviving": return
 	if event is InputEventKey and event.keycode == KEY_G:
 		if mode == "run" and not event.echo:
 			if not event.pressed:
@@ -1296,7 +1305,7 @@ func _input(event):
 				else: strike(cursor)
 			MOUSE_BUTTON_RIGHT: activate_shield(cursor)
 			MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.85, zoom * 0.87)
-			MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(76.0 if story_run and story.king != null else 9.0, zoom / 0.87)
+			MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(PALACE_PANORAMA if story_run and story.king != null else 9.0, zoom / 0.87)
 
 func run_tests(args: PackedStringArray):
 	var runner = load("res://tests/survival_check.gd").new()

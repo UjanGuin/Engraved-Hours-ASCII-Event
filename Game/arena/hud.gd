@@ -2,6 +2,7 @@ extends Control
 var game
 var mono:= SystemFont.new()
 var serif:= SystemFont.new()
+var light := ColorRect.new()
 const WHITE = Color("#ebe8df")
 const MUTED = Color("#9b9d9b")
 const GOLD = Color("#ebbc77")
@@ -14,6 +15,54 @@ func _ready():
 	serif.font_names = PackedStringArray(["Georgia", "Times New Roman"])
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	light.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	light.material = ShaderMaterial.new()
+	light.material.shader = preload("res://arena/revival.gdshader")
+	light.hide()
+	add_child(light)
+	light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func _process(_dt: float):
+	light.visible = game != null and game.mode == "reviving" and game.perfect.revival_time >= game.perfect.LIGHT_AT
+	if light.visible:
+		var run = game.perfect
+		var now: float = run.revival_time
+		light.material.set_shader_parameter("elapsed", now - run.LIGHT_AT)
+		light.material.set_shader_parameter("rise", smoothstep(run.LIGHT_AT, run.RETURN_AT, now))
+		light.material.set_shader_parameter("fade", smoothstep(run.RETURN_AT, run.RESUME_AT, now))
+
+func revival_caption(t: float) -> String:
+	if t >= .14 and t < 1.52: return "You Died!"
+	if t >= 1.66 and t < 4.12: return "I haven't gave up yet! I can do it!"
+	return ""
+
+func draw_revival():
+	var t: float = game.perfect.revival_time
+	if t >= game.perfect.RETURN_AT: return
+	var center := size * .5
+	var unit := minf(size.x / 1440., size.y / 900.)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(.024, .018, .023, .96 * smoothstep(0., .55, t)))
+	var opacity := smoothstep(.14, .60, t) * (1. - smoothstep(3.55, 4.12, t))
+	var gold := Color(GOLD, opacity * .83)
+	# Keep the hourglass in place while the two captions fade in turn.
+	for i in 64:
+		var phase := fposmod(i * .618 + t * (.065 + .017 * (i % 4)), 1.)
+		var x := fposmod(i * .4142 + .025 * sin(t + i), 1.)
+		var tint := Color(GOLD, opacity * sin(PI * phase) * .48)
+		draw_circle(Vector2(x, 1. - phase) * size, unit * (1. + i % 3 * .4), tint, true, -1., true)
+	var seal := center + Vector2.DOWN * 83. * unit
+	for side in [-1., 1.]:
+		var axis: Vector2 = Vector2.RIGHT * side * unit
+		draw_line(seal + axis * 26., seal + axis * (26. + opacity * 172.), gold, 1.5 * unit, true)
+		var y: Vector2 = Vector2.DOWN * side * 12. * unit
+		draw_polyline(PackedVector2Array([seal, seal + y - axis * 9., seal + y + axis * 9., seal]), gold, 2. * unit, true)
+	var caption := revival_caption(t)
+	if caption.is_empty(): return
+	var first := t < 1.52
+	var alpha := opacity * (1. - smoothstep(1.15, 1.52, t) if first else smoothstep(1.66, 2.08, t))
+	var tint := Color(.94, .54, .44, alpha) if first else Color(WHITE, alpha)
+	var baseline := center.y + (20. if first else 0.) * unit
+	draw_string(serif, Vector2(0., baseline), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, roundi((114. if first else 58.) * unit), tint)
 
 func words(where: Vector2, value: String, px: int, color: Color, font: Font = null):
 	draw_string(mono if font == null else font, where, value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
@@ -50,6 +99,9 @@ func draw_glints():
 
 func _draw():
 	if game == null: return
+	if game.mode == "reviving":
+		draw_revival()
+		return
 	if game.mode == "ending":
 		story_caption()
 		return

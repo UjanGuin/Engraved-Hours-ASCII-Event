@@ -21,6 +21,33 @@ func _ready():
 	make("dodge", 143.0, 0.18, 0.2)
 	make("found", 392.0, 0.63, 0.25)
 	make("fire", 68.0, 1.12, 0.32)
+	make_revival()
+
+func make_revival():
+	# Ascending bell tones over a slow, slightly detuned choir-like chord.
+	var rate := 22050
+	var duration := 3.25
+	var mix := PackedFloat32Array()
+	mix.resize(roundi(rate * duration))
+	var notes := [196., 293.665, 392., 493.883, 587.33, 783.99]
+	for n in notes.size():
+		var start := roundi(rate * .205 * n)
+		for i in range(start, mix.size()):
+			var t := float(i - start) / rate
+			var phase: float = TAU * notes[n] * t
+			var chime := (sin(phase * 2.) + .34 * sin(phase * 4.01)) * smoothstep(0., .025, t) * exp(-3.8 * t)
+			var voices := (sin(phase) + sin(phase * 1.003)) * smoothstep(0., .48, t) * exp(-.78 * t)
+			mix[i] += .095 * chime + .068 * voices
+	var data := PackedByteArray()
+	data.resize(mix.size() * 2)
+	for i in mix.size():
+		var tail := 1. - smoothstep(1.65, duration, float(i) / rate)
+		data.encode_s16(i * 2, roundi(clampf(mix[i] * tail, -1., 1.) * 32767.))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = rate
+	stream.data = data
+	sounds["revival"] = stream
 
 func make(key: String, hz: float, dur: float, amp: float):
 	var rate:= 22050

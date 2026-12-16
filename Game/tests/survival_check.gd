@@ -264,6 +264,7 @@ func verify_win_counter():
 	for difficulty in 3:
 		g.begin(true, difficulty != 0, difficulty == 2)
 		if g.mode == "map": g.resume_run()
+		expect(g.camera.projection == Camera3D.PROJECTION_ORTHOGONAL and g.pistol.sword.visible, "A fresh run restores the combat view and equipment")
 		g.clean_foes()
 		g.story.inside = true
 		g.story.guards_left = 0
@@ -275,9 +276,33 @@ func verify_win_counter():
 		var rescued = g.story.lini
 		var outfit: bool = rescued.blossom
 		var start: Vector3 = rescued.position
-		for frame in 840: g.story.tick_ending(1. / 120.)
+		expect(g.camera.projection == Camera3D.PROJECTION_PERSPECTIVE and not g.pistol.sword.visible, "Victory cuts to the courtyard camera")
+		var framed := true
+		var continuous := true
+		var last_height: float = g.camera.position.y
+		var last_yaw: float = g.camera.rotation.y
+		var last_distance: float = g.camera.position.distance_to(g.story.reunion)
+		for frame in int((g.story.ENDING_DURATION - .1) * 120):
+			g.story.tick_ending(1. / 120.)
+			if frame % 12 != 0: continue
+			g.camera_view(1. / 120.)
+			var height_change: float = g.camera.position.y - last_height
+			var yaw_change: float = angle_difference(last_yaw, g.camera.rotation.y)
+			var distance: float = g.camera.position.distance_to(g.story.reunion)
+			if distance < last_distance - .001 or height_change < -.001 or height_change > 3.5 or yaw_change < -.00001 or yaw_change > .006:
+				continuous = false
+			last_distance = distance
+			last_height = g.camera.position.y
+			last_yaw = g.camera.rotation.y
+			for actor in [rescued, g.hero]:
+				for height in [0., 2.8]:
+					var point: Vector3 = actor.position + Vector3.UP * height
+					if g.camera.is_position_behind(point) or not Rect2(Vector2.ZERO, g.size).has_point(g.screen_pos(point)):
+						framed = false
+		expect(framed, "Both characters stay in frame as the camera pulls back")
+		expect(continuous and last_height > 110., "The camera steadily orbits and rises to the full palace view")
 		expect(g.story.lini == rescued and rescued.blossom == outfit and rescued.position.distance_to(start) > 10., "Lini keeps her chosen look throughout the walk home")
-		g.story.tick_ending(3.6)
+		g.story.tick_ending(.4)
 		g.finish_run(true)
 		expect(g.wins == initial + difficulty + 1 and g.mode == "over", "Ending cannot double-count a victory")
 	var path := "user://test-stats-%d.cfg" % OS.get_process_id()
@@ -397,6 +422,7 @@ func verify_enemy_swings():
 func verify_story():
 	for side in [-1,1]:
 		expect(g.story.mansion_blocked(g.story.MANSION + Vector2(44*side,22),.5), "Outer mansion towers block movement")
+		expect(g.story.mansion_blocked(g.story.MANSION + Vector2(32*side,88),.5), "Rear galleries match the deeper castle")
 		expect(not g.story.mansion_blocked(g.story.MANSION + Vector2(51*side,22),.5), "Mansion perimeter is walkable")
 	expect(not g.story.mansion_blocked(g.story.MANSION + Vector2(0,.85),.65), "Lini can walk out of the enlarged entrance")
 	expect(g.story.mansion_blocked(g.story.MANSION + Vector2(0,10),.5), "Rear hall blocks movement")
@@ -452,11 +478,27 @@ func verify_story():
 	expect(g.pistol.stall.visible and g.pistol.stall.position.distance_to(g.hero.position) < 2.5, "Pistol appears at 500 m on an off-axis path")
 	for distance in [525.1,710.1,900.1]: travel(distance, 0)
 	expect(g.perfect.markers.size() == 5, "Five checkpoint milestones")
+	expect(g.hud.revival_caption(.9) == "You Died!" and g.hud.revival_caption(1.6).is_empty(), "The death title clears before the next line")
+	expect(g.hud.revival_caption(2.5).ends_with("I can do it!") and g.hud.revival_caption(4.2).is_empty(), "The encouragement appears alone and clears for the light")
 	g.timer = g.story.TRAVEL_SECONDS + 1
 	for i in 3:
 		travel(940.0, 0)
 		g.maximum = 150
+		var fall: Vector3 = g.hero.position
+		var time: float = g.timer
 		g.receive_damage(999)
+		expect(g.mode == "reviving" and g.power == 0 and g.perfect.returns_left == 2 - i, "Death starts exactly one checkpoint sequence")
+		press_key(KEY_ESCAPE)
+		press_key(KEY_SPACE)
+		click(MOUSE_BUTTON_LEFT)
+		g.receive_damage(999)
+		g._physics_process(g.perfect.LIGHT_AT - .01)
+		expect(g.mode == "reviving" and g.timer == time and g.hero.position == fall and g.perfect.returns_left == 2 - i, "Combat, movement and controls freeze during the message")
+		g._physics_process(.02)
+		expect(g.audio.sounds.has("revival") and g.power == 0 and g.hero.position == fall, "Revival light starts before returning")
+		g._physics_process(g.perfect.RETURN_AT - g.perfect.revival_time + .01)
+		expect(g.mode == "reviving" and g.power == 100 and g.hero.position != fall, "Return happens under the light")
+		g._physics_process(g.perfect.RESUME_AT - g.perfect.revival_time + .01)
 		expect(g.mode == "run" and g.power == 100 and g.maximum == 100, "Revival restores exactly 100/100")
 		expect(g.hero.position.distance_to(g.story.local(g.perfect.checkpoint)) < .01, "Return respects world shifts")
 		expect(g.foes.is_empty() and not g.story.king_released and g.knives.count == 3, "Return clears the encounter and keeps gear")
@@ -512,7 +554,7 @@ func verify_fire_and_cloth():
 	travel(998.0, 0)
 	var initial_zoom: float = g.zoom
 	for i in 24: click(MOUSE_BUTTON_WHEEL_DOWN)
-	expect(g.zoom == 76.0 and g.story.mansion.visible, "Manual panorama available at the final fight")
+	expect(g.zoom == g.PALACE_PANORAMA and g.story.mansion.visible, "Manual panorama available at the final fight")
 	g.zoom = initial_zoom
 	var fire = g.story.fire
 	expect(fire.until_burst >= 5.0 and fire.until_burst <= 9.0, "King starts a 5–9 second fire cycle")

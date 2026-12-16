@@ -51,6 +51,6 @@ void fragment(){
 	// Keep small facial features legible between the letters during the reunion.
 	if (reunion) {
 		vec3 detail = texture(TEXTURE, UV).rgb;
-		COLOR.rgb += detail * (.22 * smoothstep(.08, .38, lum(detail)));
+		COLOR.rgb += detail * (.31 * smoothstep(.08, .38, lum(detail)));
 	}
 }

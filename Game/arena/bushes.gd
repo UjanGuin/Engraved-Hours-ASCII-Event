@@ -76,7 +76,8 @@ func populate(game, streaming := false):
 				var at: Vector2 = game.story.route(point)
 				var excluded := point.length_squared() < 7.0 or offset.distance_to(Vector3(-4.9,0,4.1)) < 1.5
 				if game.story_run:
-					excluded = excluded or absf(at.x) < 1.7 or absf(at.y - game.story.wall_depth(at.x)) < 2.0 or at.distance_to(game.story.MANSION) < 13.0 or game.story.mansion_blocked(at, 2.0)
+					var courtyard: Vector2 = game.story.MANSION - Vector2(0., 3.)
+					excluded = excluded or absf(at.x) < 1.7 or absf(at.y - game.story.wall_depth(at.x)) < 2.0 or at.distance_to(courtyard) < 18.0 or game.story.mansion_blocked(at, 2.0)
 				if excluded:
 					clumps[index] = Vector3.ZERO
 					multimesh.set_instance_transform(index,Transform3D(Basis.IDENTITY,Vector3.DOWN*4.))

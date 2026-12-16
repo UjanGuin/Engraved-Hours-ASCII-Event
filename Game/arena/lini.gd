@@ -86,9 +86,13 @@ func build_outfit():
 		body.add_child(leg)
 		legs.append(leg)
 		leg.position = Vector3(s*.122, 1.33, 0)
-		shape(leg, Color("#595369"), [
-			[-1.22,.064,.068], [-.94,.084,.091,.014], [-.68,.077,.082,-.012],
-			[-.38,.099,.107], [0,.112,.12]])
+		# End each stocking just inside its hem, with enough overlap for a full step.
+		var stocking := [[-1.22,.064,.068], [-.94,.084,.091,.014]]
+		if blossom:
+			stocking.append([-.81,.081,.086])
+		else:
+			stocking.append_array([[-.68,.077,.082,-.012], [-.38,.099,.107], [-.22,.105,.111]])
+		shape(leg, Color("#595369"), stocking)
 		shape(leg, Color("#302439"), [
 			[-1.327,.091,.163,-.048], [-1.25,.093,.167,-.049],
 			[-1.18,.078,.097], [-1.025,.081,.082]])
@@ -118,7 +122,7 @@ func build_outfit():
 
 func build_robe():
 	shape(skirt, Color("#d8c3e5"), [
-		[-1.21,.384,.374], [-1.12,.369,.352], [-.7,.31,.265], [-.27,.253,.19], [0,.18,.144]], 12)
+		[-1.21,.384,.374], [-1.12,.369,.352], [-.7,.31,.265], [-.27,.253,.19], [0,.18,.112]], 12)
 	shape(skirt, PLUM, [[-1.175,.39,.38],[-1.14,.383,.373]], 12)
 	shape(body, IVORY, [
 		[1.5,.188,.158], [1.65,.178,.146], [1.9,.242,.182], [2.01,.237,.152], [2.08,.198,.117]])
@@ -230,12 +234,14 @@ func animate_walk(distance: float, time: float, dt: float):
 	var stride := sin(phase) * motion
 	body.position.y = -.036 * stride * stride
 	body.rotation.y = -.055 * stride
-	legs[0].rotation.x = .33 * stride
-	legs[1].rotation.x = -.33 * stride
+	var leg_angle := (.28 if blossom else .33) * stride
+	legs[0].rotation.x = leg_angle
+	legs[1].rotation.x = -leg_angle
 	arms[0].rotation.x = -.16 * stride + .06
 	arms[1].rotation.x = .16 * stride + .06
-	skirt.rotation.y = .085 * stride
-	skirt.rotation.x = -.024 * motion
+	# Follow the leading knee and open the folds as her feet separate.
+	skirt.rotation.y = -.085 * stride
+	skirt.scale.z = 1. + (.34 if blossom else .13) * stride * stride
 	locks.rotation.x = -.125 * motion + .02 * sin(time * 2.8)
 	locks.rotation.z = .058 * sin(phase - .68) * motion + .036 * sin(time * 2.1)
 	head.rotation.z = .034 * sin(time * 2.)

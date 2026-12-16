@@ -45,6 +45,7 @@ func setup(host):
 	held.hide()
 
 func reset():
+	show()
 	owned = false
 	ammo = 0
 	at_ammo = false

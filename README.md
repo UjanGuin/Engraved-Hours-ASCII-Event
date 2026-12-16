@@ -9,9 +9,11 @@ Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which 
 
 **Perfect** is a Face the Truth difficulty with Hard controls and no map. The same route uses a **1,000 m** countdown. Knives appear beside your path with **831 m** left and the pistol appears with **500 m** left. Walk over each to buy it.
 
-Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk over a flag with **25 coins** to save your position. Before the final fight you can revive three times at the latest flag you bought. Each revival resets power to **100/100** and keeps your score, coins and gear. Once the Demon King appears, a fatal hit from his blade or fire ends the run even if you have revivals left.
+Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk over a flag with **25 coins** to save your position. Before the final fight you can revive three times at the latest flag you bought. If a soldier defeats you, combat pauses for a short message. A golden light and chimes signal your return. Each revival resets power to **100/100** and keeps your score, coins and gear. Once the Demon King appears, a fatal hit from his blade or fire ends the run even if you have revivals left.
 
 The title screen shows **Wins** beside Quit. Defeating the Demon King on any difficulty adds one win immediately. Wins are saved locally, alongside your separate Practice best score. Each rescue gives Lini an equal chance of appearing in an ivory robe with a butterfly clip or a navy vest with a pleated skirt.
+
+After the fight, the camera follows the reunion from a corner of the courtyard and slowly turns and pulls back to reveal the palace as you leave together.
 
 Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare four outfits from the same angle. Your choice carries into both modes and does not change your strength.
 

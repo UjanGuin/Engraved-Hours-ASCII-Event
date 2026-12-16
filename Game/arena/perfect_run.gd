@@ -5,6 +5,10 @@ const PRICE := 25
 const MAX_RETURNS := 3
 const KNIFE_DISTANCE := 831
 const PISTOL_DISTANCE := 500
+const LIGHT_AT := 3.65
+const RETURN_AT := 4.8
+const RESUME_AT := 5.85
+var revival_time := 0.0
 
 var game
 var knife_route := Vector2.INF
@@ -22,6 +26,7 @@ func setup(host):
 	hide()
 
 func reset(active: bool):
+	revival_time = 0.0
 	visible = active
 	knife_route = Vector2.INF
 	pistol_route = Vector2.INF
@@ -95,9 +100,26 @@ func rebase():
 	for i in markers.size():
 		markers[i].position = game.story.local(locations[i])
 
-func revive() -> bool:
-	if game.story.king_released or returns_left == 0 or not checkpoint.is_finite(): return false
+func begin_revival() -> bool:
+	if game.mode != "run" or game.story.king_released or returns_left == 0 or not checkpoint.is_finite(): return false
+	game.mode = "reviving"
+	revival_time = 0.0
 	returns_left -= 1
+	return true
+
+func tick_revival(dt: float):
+	var before := revival_time
+	revival_time += dt
+	if before < LIGHT_AT and revival_time >= LIGHT_AT:
+		game.audio.play("revival")
+	# Move the player while the light covers the whole screen.
+	if before < RETURN_AT and revival_time >= RETURN_AT:
+		return_to_flag()
+	if revival_time >= RESUME_AT:
+		game.mode = "run"
+		game.message("Back at the checkpoint  ·  %d revivals left" % returns_left, 2.5)
+
+func return_to_flag():
 	if returns_left == 0:
 		for marker in markers: marker.hide()
 	kills_at_return = game.kills
@@ -122,9 +144,9 @@ func revive() -> bool:
 	game.last_seen = game.hero.position
 	game.facing = game.story.forward
 	game.face(game.hero, game.facing, 1.0)
+	game.walk_vector = Vector2.ZERO
+	game.pose(game.hero, 0., 0., 0., 0.)
 	game.Cut.reset(game.hero)
 	game.recenter_world()
 	game.camera_view(1.0, true)
 	game.street.reset_physics_interpolation()
-	game.message("Back at the checkpoint  ·  %d revivals left" % returns_left, 2.5)
-	return true
