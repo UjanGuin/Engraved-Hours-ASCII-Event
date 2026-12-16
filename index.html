@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Engraved Hours — ASCII Survival Game</title>
+    <meta
+      name="description"
+      content="A swordsman, an endless arena and a palace to storm. Explore Engraved Hours, a free ASCII survival game for Windows."
+    />
+    <link rel="preload" href="moon.webp" as="image" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="game.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#overview">
+        <svg viewBox="0 0 48 48" width="42" height="42" aria-hidden="true">
+          <path
+            fill="#dc3929"
+            d="M24 1 40 6 47 24 42 38 29 47 12 44 3 34 1 19 9 7Z"
+          />
+          <path
+            fill="#100c09"
+            d="M9 10h30L27 24l11 15H10l11-15zm9 4 6 8 6-8zm6 13-6 8h12z"
+          /></svg
+        >Engraved Hours</a
+      >
+      <nav>
+        <a href="#overview">Overview</a><a href="#gameplay">Gameplay</a
+        ><a href="#modes">Game modes</a>
+      </nav>
+      <button class="download" data-get>
+        Download
+        <svg
+          width="17"
+          height="17"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5" />
+        </svg>
+      </button>
+    </header>
+    <main>
+      <section id="overview">
+        <div class="wind" aria-hidden="true"></div>
+        <div class="lead">
+          <div class="label">ASCII survival game</div>
+          <h1>Engraved<br />Hours</h1>
+          <p>
+            A lone swordsman in a world drawn in letters.<br />Survive the arena
+            or storm the palace to rescue Lini.
+          </p>
+          <div class="row">
+            <button class="primary" data-get>
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 17 17"
+                fill="currentColor"
+              >
+                <path d="M0 0h8v8H0zm9 0h8v8H9zM0 9h8v8H0zm9 0h8v8H9z" /></svg
+              >Play for free
+            </button>
+            <button id="view">
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                fill="none"
+                stroke-width="1.5"
+              >
+                <rect x="2" y="3" width="20" height="18" rx="2" />
+                <circle cx="8" cy="9" r="2" />
+                <path d="m3 19 6-6 4 4 4-6 5 6" /></svg
+              >Screenshots
+            </button>
+          </div>
+        </div>
+        <div class="bottom">
+          <a href="#gameplay"><span>↓</span>Scroll to explore</a
+          ><button id="sound" aria-pressed="false">
+            <i aria-hidden="true"></i>Sound off
+          </button>
+        </div>
+      </section>
+      <section id="gameplay" class="split">
+        <div>
+          <div class="label">Gameplay</div>
+          <h2>Read the swing.</h2>
+          <p>
+            Watch your opponent wind up. Step into range and time your cut. If
+            the blades meet mid-swing, both strikes stop.
+          </p>
+          <p>
+            Hold still to disappear into the letters around you. When the arena
+            closes in, dash through a gap and let your power recover.
+          </p>
+          <button class="link" id="controls">View controls &nbsp; +</button>
+        </div>
+        <button class="frame" aria-label="Expand gameplay screenshot">
+          <img
+            src="new-close.webp"
+            alt="ASCII swordsman in the practice arena"
+          /><span>↗</span>
+        </button>
+      </section>
+      <section id="modes" class="split">
+        <button class="frame" aria-label="Expand palace screenshot">
+          <img src="story-king.webp" alt="The Demon King at the palace" /><span
+            >↗</span
+          >
+        </button>
+        <div>
+          <div class="label">Game modes</div>
+          <h2>Choose your path.</h2>
+          <details open name="mode">
+            <summary>Face the Truth</summary>
+            <p>
+              Defeat the guards, push open the gate and follow the road to Lini.
+              Save at checkpoint flags along the way. Once the Demon King
+              appears, you have one life.
+            </p>
+          </details>
+          <details name="mode">
+            <summary>Practice</summary>
+            <p>
+              Take on an endless stream of challengers. Earn coins for shields,
+              experiment with different gear and beat your personal best.
+            </p>
+          </details>
+          <details name="mode">
+            <summary>Difficulty</summary>
+            <p>
+              Simple aims for you. Hard puts you in charge of aim and shield
+              direction. For a palace run without a map, choose Perfect.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a href="#overview">Engraved Hours ↑</a
+      ><a href="https://github.com/UjanGuin/Engraved-Hours-ASCII-Event"
+        >GitHub ↗</a
+      ><button data-get>Download for Windows ↓</button>
+    </footer>
+    <dialog id="get">
+      <h2>Play for free</h2>
+      <p>Windows · 64-bit</p>
+      <a
+        class="primary"
+        href="https://github.com/UjanGuin/Engraved-Hours-ASCII-Event/releases/latest/download/EngravedHours-Setup.exe"
+        >Download installer ↓</a
+      >
+      <a
+        class="link"
+        href="https://github.com/UjanGuin/Engraved-Hours-ASCII-Event/releases/latest/download/EngravedHours-Windows-x64.zip"
+        >Portable ZIP ↓</a
+      >
+      <p>
+        Run the installer and open Engraved Hours from Start. For portable play,
+        extract the ZIP and run EngravedHoursLauncher.exe.
+      </p>
+      <a
+        href="https://github.com/UjanGuin/Engraved-Hours-ASCII-Event/releases/latest"
+        >Release notes ↗</a
+      >
+    </dialog>
+    <dialog id="gallery">
+      <img alt="" />
+      <div class="row">
+        <button aria-label="Previous screenshot">←</button><output></output
+        ><button aria-label="Next screenshot">→</button>
+      </div>
+    </dialog>
+    <dialog id="keys">
+      <h2>Controls</h2>
+      <pre>
+W A S D     Move
+Left click  Attack
+Right click Shield
+Space       Dash
+G (hold)    Camouflage
+Scroll      Zoom
+P           Switch gear
+F           Pistol
+Q           Knife
+M           Map
+Esc         Pause</pre>
+    </dialog>
+  </body>
+</html>
