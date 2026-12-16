@@ -241,6 +241,7 @@ func tick(dt: float, movement := Vector3.ZERO):
 		if at.distance_to(DOOR - approach) < 2.0: approach.y += 2.0
 		king = game.add_foe(2, local(DOOR - approach), 2.18)
 		king.role = "king"
+		king.gait_phase = PI * .5
 		king.maximum = 620
 		king.power = king.maximum
 		king.delay = .9
@@ -284,7 +285,10 @@ func defeated(role: String):
 			lines.clear()
 			caption_left = 0.0
 			start_lines(["Walk against the gate to push it open."])
-	elif role == "king":
+	elif role == "king" and game.mode == "run" and game.story_run:
+		# The fight is won even if the player closes during the reunion.
+		game.wins += 1
+		game.save_stats()
 		fire.stop()
 		king = null
 		danger.hide()

@@ -35,6 +35,8 @@ func practice():
 func verify():
 	verify_title_angles()
 	verify_frame_pacing()
+	verify_footwork()
+	verify_win_counter()
 	verify_enemy_swings()
 	verify_story()
 	verify_fire_and_cloth()
@@ -168,6 +170,78 @@ func verify():
 	expect(g.mode == "over", "Death ends the run")
 	practice()
 	expect(g.score == 0 and g.coins == 0 and g.power == 100 and not g.hidden_now, "Restart clears run state")
+
+func verify_footwork():
+	for tier in 3:
+		practice()
+		var f = g.add_foe(tier, Vector3.FORWARD * 6.)
+		var dt := 1. / 120.
+		f.delay = 0.
+		g.enemy_turn(f, dt)
+		expect(f.velocity.length() > 0. and f.velocity.length() < .2, "Soldier accelerates from rest")
+		for frame in 450:
+			g.enemy_turn(f, dt)
+			if f.windup: break
+		expect(f.windup and f.velocity.is_zero_approx(), "Soldier brakes and plants feet before the cut")
+		for frame in 200:
+			g.enemy_turn(f, dt)
+			if f.landed: break
+		expect(f.landed and g.power < 100., "Approaching soldier %d reaches a stationary player" % tier)
+		var previous: Vector3 = f.body.position
+		g.hit_foe(f, 1., Vector3.FORWARD * .2)
+		g.enemy_turn(f, dt)
+		expect(f.cut_time > 0. and f.body.position.z < previous.z, "Recoil starts during the cut")
+	practice()
+	var front = g.add_foe(1, Vector3.FORWARD * 1.35)
+	var rear = g.add_foe(1, Vector3.FORWARD * 3.)
+	var gap: float = g.BODY_RADIUS * (front.body.scale.x + rear.body.scale.x)
+	var separated := true
+	for frame in 240:
+		g.enemy_turn(rear, 1. / 120.)
+		if front.body.position.distance_to(rear.body.position) < gap - .001: separated = false
+	expect(separated and absf(rear.body.position.x) > .75, "Soldiers move around each other without crossing bodies")
+	g.spawn_in = 500.
+	front.delay = 10.
+	advance(.6, Vector3.FORWARD)
+	expect(g.walk_vector.length() < .01, "A blocked player stops stepping")
+
+func verify_win_counter():
+	var initial: int = g.wins
+	practice()
+	g.score = 96
+	g.finish_run()
+	g.begin(true, true, true)
+	g.receive_damage(1000.)
+	expect(g.wins == initial, "Practice records and story defeats do not count as wins")
+	for difficulty in 3:
+		g.begin(true, difficulty != 0, difficulty == 2)
+		if g.mode == "map": g.resume_run()
+		g.clean_foes()
+		g.story.inside = true
+		g.story.guards_left = 0
+		g.story.gate_push = 1.
+		g.timer = g.story.TRAVEL_SECONDS + 1
+		travel(998., 0.)
+		g.reward(g.story.king)
+		expect(g.wins == initial + difficulty + 1 and g.mode == "ending", "King defeat records the win immediately")
+		g.story.tick_ending(10.6)
+		g.finish_run(true)
+		expect(g.wins == initial + difficulty + 1 and g.mode == "over", "Ending cannot double-count a victory")
+	var path := "user://test-stats-%d.cfg" % OS.get_process_id()
+	var old := ConfigFile.new()
+	old.set_value("run", "best", 144)
+	old.set_value("test", "other", 1)
+	old.save(path)
+	g.load_stats(path)
+	expect(g.best == 144 and g.wins == 0, "Legacy saves retain the Practice best")
+	g.wins = 3
+	g.save_stats(path)
+	g.wins = 0
+	g.best = 0
+	g.load_stats(path)
+	old.load(path)
+	expect(g.wins == 3 and g.best == 144 and old.get_value("test", "other") == 1, "Win count and best score survive a reload")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func travel(metres: float, lateral: float):
 	var depth := lerpf(g.story.GATE.y, g.story.DOOR.y, metres / 1000.0)

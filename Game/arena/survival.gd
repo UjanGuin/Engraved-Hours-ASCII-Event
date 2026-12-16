@@ -75,7 +75,10 @@ var last_seen:= Vector3.ZERO
 var coat_colors: Dictionary = {}
 var floor_mesh:= MeshInstance3D.new()
 var guard_ring: MeshInstance3D
+const STATS_FILE := "user://engraved-hours.cfg"
 var best:= 0
+var wins := 0
+var walk_vector := Vector2.ZERO
 var run_rng:= RandomNumberGenerator.new()
 var in_test:= false
 var story := Story.new()
@@ -106,9 +109,7 @@ var outfit_next: Button
 func _ready():
 	var args:= OS.get_cmdline_user_args()
 	in_test = args.has("--arena-test") or args.has("--arena-preview") or args.has("--benchmark")
-	if not in_test:
-		var cfg:= ConfigFile.new()
-		if cfg.load("user://engraved-hours.cfg") == OK: best = cfg.get_value("run", "best", 0)
+	if not in_test: load_stats()
 	setup_window()
 	setup_scene()
 	get_window().title = "Engraved Hours"
@@ -120,6 +121,23 @@ func _ready():
 	hud.game = self
 	title_screen()
 	if in_test: call_deferred("run_tests", args)
+
+func load_stats(path := STATS_FILE):
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK: return
+	best = cfg.get_value("run", "best", 0)
+	wins = cfg.get_value("run", "wins", 0)
+
+func save_stats(path := STATS_FILE):
+	if in_test and path == STATS_FILE: return
+	var cfg := ConfigFile.new()
+	var status := cfg.load(path)
+	if status != OK and status != ERR_FILE_NOT_FOUND:
+		push_warning("Could not read existing player stats.")
+		return
+	cfg.set_value("run", "best", best)
+	cfg.set_value("run", "wins", wins)
+	if cfg.save(path) != OK: push_warning("Could not save player stats.")
 
 func setup_cast():
 	var ground:= PlaneMesh.new()
@@ -246,10 +264,16 @@ func title_screen():
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_mode_choices(buttons, "Face the Truth", true)
 	add_mode_choices(buttons, "Practice", false)
-	var quit := ui.button(buttons, "Quit", func(): get_tree().quit())
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 24)
+	buttons.add_child(footer)
+	var quit := ui.button(footer, "Quit", func(): get_tree().quit())
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	quit.custom_minimum_size.x = 90
 	shape_mode_button(quit, 15, 15)
+	var victories := ui.text("Wins: %d" % wins, 20, ui.GOLD, ui.mono)
+	victories.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	footer.add_child(victories)
 	camera_view(1.0, true)
 	create_outfit_controls()
 	hud.queue_redraw()
@@ -387,6 +411,8 @@ func clean_foes():
 	foes.clear()
 
 func begin(with_story := false, with_hard := false, with_perfect := false):
+	stride = 0.
+	walk_vector = Vector2.ZERO
 	dash_left=0.
 	dash_cooldown=0.
 	effects.clear()
@@ -521,10 +547,12 @@ func add_foe(tier: int, p: Vector3, scale_override := 0.0):
 		p += outward * 2.3
 	actor.position = p
 	actor.show()
-	actor.reset_physics_interpolation()
 	var f:= Fighter.new(actor, tier, VITALS[tier])
 	f.delay = run_rng.randf_range(0.7, 1.2)
 	f.step = run_rng.randf() * TAU
+	f.gait_phase = f.step
+	face(actor, -outward, 1.)
+	actor.reset_physics_interpolation()
 	foes.append(f)
 	return f
 
@@ -669,6 +697,7 @@ func try_clash(only_foe = null) -> bool:
 		cut_landed = true
 		foe.landed = true
 		foe.impact_pause = .055
+		foe.push(hero.position.direction_to(foe.body.position) * .08)
 		if foe.role == "king": story.danger.hide()
 		hit_pause = .055
 		effects.clash(spark)
@@ -735,7 +764,7 @@ func blade_contact()->bool:
 	if first==null: return false
 	var push:=hero.position.direction_to(first.body.position)
 	effects.mark(hit_spot,push)
-	hit_foe(first,sword_damage(),push*.26/float(first.body.scale.x))
+	hit_foe(first,sword_damage(),push*.26)
 	return true
 
 func sword_damage() -> float:
@@ -745,7 +774,7 @@ func hit_foe(f, damage: float, knockback: Vector3):
 	f.power -= damage
 	f.hurt = 0.2
 	f.quiet = 3.0
-	f.recoil+=knockback
+	f.push(knockback)
 	audio.play("strike", 1.25)
 	if f.power <= 0: reward(f)
 
@@ -854,7 +883,7 @@ func wind_up(f, dt: float):
 	var phase: float = -clampf(f.delay / f.windup_duration(),0.,1.)
 	Cut.enemy_pose(f,phase)
 	if f.role != "king" and phase < -.42:
-		face(f.body,hero.position - f.body.position,dt)
+		f.turn_toward(hero.position - f.body.position,dt)
 	if f.delay > 0.: return
 	f.windup = false
 	f.landed = false
@@ -902,54 +931,102 @@ func enemy_cut(f, dt: float):
 		receive_damage(maximum*.76 if king else [9,16,26][f.tier],king,f.body.position)
 		return
 	if f.cut_time <= 0.:
+		f.lean = 0.
+		f.bank = 0.
+		f.gait_vector = Vector2.ZERO
 		Cut.reset(f.body)
 		pose(f.body,0.,0.,0.,0.)
+
+func approach_direction(f, direction: Vector3) -> Vector3:
+	# Give a nearby fighter ahead room before the solid body collision.
+	var side := direction.cross(Vector3.UP)
+	var dodge := 0.
+	for other in foes:
+		if other == f: continue
+		var offset: Vector3 = other.body.position - f.body.position
+		var clearance: float = BODY_RADIUS * (f.body.scale.x + other.body.scale.x) + .15
+		if offset.length_squared() > pow(clearance + .85, 2): continue
+		var ahead := offset.dot(direction)
+		if ahead <= 0.: continue
+		var lateral := offset.dot(side)
+		if absf(lateral) >= clearance: continue
+		var away := -signf(lateral) if absf(lateral) > .02 else (1. if f.step > PI else -1.)
+		dodge += away * (1. - smoothstep(clearance, clearance + .85, ahead)) * (1. - smoothstep(.0, clearance, absf(lateral)))
+	return (direction + side * clampf(dodge, -1.4, 1.4)).normalized()
+
+func footwork(f, delta: Vector3, gap: float, pace: float, dt: float):
+	var king: bool = f.role == "king"
+	var accel: float = 5.8 if king else [15., 12., 9.][f.tier]
+	var heading := delta.normalized()
+	f.turn_toward(heading, dt)
+	var forward: Vector3 = -f.body.basis.z.normalized()
+	var steer := heading
+	if not king and pace > 0. and delta.length() > gap:
+		steer = approach_direction(f, heading)
+	# Leave enough distance to brake. A sharp turn costs forward speed.
+	var room := maxf(0., delta.length() - gap)
+	var speed := minf(pace, sqrt(2. * accel * room)) * clampf(forward.dot(steer), 0., 1.)
+	var before: Vector3 = f.body.position
+	f.velocity = f.velocity.move_toward(steer * speed, accel * dt)
+	move_fighter(f.body, f.velocity * dt)
+	var travel: Vector3 = f.body.position - before
+	# Discard blocked velocity so a wall or another fighter can't store momentum.
+	f.velocity = travel / maxf(.00001, dt)
+	var distance := travel.length()
+	if king: story.king_step(distance, hero.position.distance_to(f.body.position))
+	var step_length: float = Story.KING_STRIDE if king else .96 * f.body.scale.x
+	f.gait_phase += PI * distance / step_length
+	var lateral: float = f.velocity.dot(f.body.basis.x.normalized())
+	var local_pace := Vector2(lateral, f.velocity.dot(forward)) / (2.18 if king else 2.72)
+	f.gait_vector = f.gait_vector.move_toward(local_pace.limit_length(), dt * 9.)
+	var step: Vector2 = f.gait_vector * sin(f.gait_phase) * (.55 if king else .84)
+	var flinch: float = sin(PI * f.hurt / .2) * (.035 if king else .16)
+	f.lean = lerpf(f.lean, -.075 * f.gait_vector.y + flinch, 1. - exp(-18. * dt))
+	f.bank = lerpf(f.bank, -.06 * lateral, 1. - exp(-12. * dt))
+	pose(f.body, step.y, 0., f.lean, f.bank, step.x)
+	f.windup_step = step.y
+	f.windup_side = step.x
+
+func react_to_impact(f, dt: float):
+	f.hurt = maxf(0., f.hurt - dt)
+	if f.recoil.is_zero_approx(): return
+	var impulse: Vector3 = f.recoil * (1. - exp(-24. * dt))
+	f.recoil -= impulse
+	move_fighter(f.body, impulse)
+	if f.role == "king" and story.danger.visible:
+		story.danger.position = f.body.position + Vector3.UP * .035
 
 func enemy_turn(f, dt: float):
 	if f.role == "king":
 		king_turn(f, dt)
 		return
 	if f.role == "guard" and not story.guards_awake: return
+	react_to_impact(f, dt)
 	if f.cut_time > 0.:
 		enemy_cut(f,dt)
 		return
-	if not f.recoil.is_zero_approx():
-		var impulse:Vector3=f.recoil*(1.-exp(-24.*dt))
-		f.recoil-=impulse
-		move_fighter(f.body,impulse)
 	f.quiet = maxf(0.0, f.quiet - dt)
 	if f.quiet <= 0.0: f.power = minf(f.maximum, f.power + f.maximum * 0.055 * dt)
-	f.hurt = maxf(0.0, f.hurt - dt)
-	var target:= hero.position
-	if hidden_now:
-		var a: float = f.step + timer * 0.32
-		target = last_seen + Vector3(cos(a), 0, sin(a)) * (3.5 + f.tier)
-	var delta: Vector3 = target - f.body.position
-	var distance:= delta.length()
-	var direction:= delta.normalized()
-	if distance > 1.35 and not f.windup and f.hurt <= 0.0:
-		var steer:= direction
-		for other in foes:
-			if other == f: continue
-			var spacing: Vector3 = f.body.position - other.body.position
-			if spacing.length_squared() < 0.83: steer += spacing.normalized() * 0.9
-		move_fighter(f.body, steer.normalized() * dt * ([2.72, 2.42, 1.98][f.tier] if not hidden_now else 1.1))
 	f.delay -= dt
 	if f.windup:
 		wind_up(f,dt)
 		return
-	face(f.body, delta, dt)
-	var walk: float = sin(timer * 8.0 + f.step) * .8 if distance > 1.35 else 0.
-	pose(f.body, walk, 0., 0., -f.hurt * 1.6)
-	if not hidden_now and distance < 1.85 and f.delay <= 0.:
+	var target := hero.position
+	if hidden_now:
+		var a: float = f.step + timer * .32
+		target = last_seen + Vector3(cos(a), 0, sin(a)) * (3.5 + f.tier)
+	var delta: Vector3 = target - f.body.position
+	var ready: bool = not hidden_now and f.delay <= 0. and f.hurt <= 0. and delta.length() < 1.85
+	var pace: float = 1.1 if hidden_now else [2.72, 2.42, 1.98][f.tier]
+	footwork(f, delta, 1.35, 0. if ready or f.hurt > 0. else pace, dt)
+	if ready and f.velocity.length_squared() < .04 and -f.body.basis.z.normalized().dot(delta.normalized()) > .96:
+		f.velocity = Vector3.ZERO
 		f.windup = true
-		f.windup_step = walk
 		f.delay = f.windup_duration()
 		audio.play("ready", 0.84 + f.tier * 0.11)
 
 func king_turn(f, dt: float):
-	var delta: Vector3 = hero.position - f.body.position
-	var distance := delta.length()
+	react_to_impact(f, dt)
 	f.delay -= dt
 	if f.cut_time > 0.0:
 		enemy_cut(f,dt)
@@ -959,32 +1036,21 @@ func king_turn(f, dt: float):
 		return
 	var doorstep := story.local(Story.DOOR - Vector2(0, 3.0))
 	if hero.position.distance_to(doorstep) > 26.0:
-		var home: Vector3 = f.body.position.direction_to(doorstep)
-		face(f.body, home, dt)
-		var returning: bool = f.body.position.distance_to(doorstep) > 2.0
-		if returning: move_king(f, home * dt * 2.18, distance)
-		pose(f.body, sin(timer * 5.1) * .55 if returning else 0.0, 0.0, 0.0, 0.0)
+		footwork(f, doorstep - f.body.position, 2., 2.18, dt)
 		return
-	if hidden_now: return
-	face(f.body, delta, dt)
-	if distance > 2.45 and f.delay < 1.48:
-		move_king(f, delta.normalized() * dt * 2.18, distance)
-	pose(f.body, sin(timer * 5.1) * .55 if distance > 2.45 else 0.0, 0.0, 0.0, 0.0)
-	if f.delay <= 0.0 and distance < 3.25:
-		f.aim = delta.normalized()
-		face(f.body, f.aim, 1.0)
+	var delta: Vector3 = hero.position - f.body.position
+	var ready: bool = not hidden_now and f.delay <= 0. and delta.length() < 3.25
+	var pace := 0. if hidden_now or ready or f.delay >= 1.48 else 2.18
+	footwork(f, Vector3.ZERO if hidden_now else delta, 2.45, pace, dt)
+	if ready and f.velocity.length_squared() < .04 and -f.body.basis.z.normalized().dot(delta.normalized()) > .995:
+		f.velocity = Vector3.ZERO
+		f.aim = -f.body.basis.z.normalized()
 		f.windup = true
-		f.windup_step = sin(timer * 5.1) * .55 if distance > 2.45 else 0.
 		f.delay = f.windup_duration()
 		story.danger.position = f.body.position + Vector3.UP * .035
 		story.danger.rotation.y = f.body.rotation.y
 		story.danger.show()
 		audio.play("ready", .64)
-
-func move_king(f, motion: Vector3, distance: float):
-	var before: Vector3 = f.body.position
-	move_fighter(f.body, motion)
-	story.king_step(before.distance_to(f.body.position), distance)
 
 func shield_world(cell: Vector2i) -> Vector3:
 	return Vector3(cell.x * GRID - 4.9, 0, cell.y * GRID + 4.1)
@@ -1033,15 +1099,13 @@ func check_shields():
 	last_shop = cell_under
 
 func finish_run(won := false):
+	if mode == "over": return
 	story.fire.stop()
 	story.danger.hide()
 	mode = "over"
 	if score > best and not story_run:
 		best = score
-		if not in_test:
-			var cfg:= ConfigFile.new()
-			cfg.set_value("run", "best", best)
-			cfg.save("user://engraved-hours.cfg")
+		save_stats()
 	var result := "%d kills     %d score     %d coins" % [kills, score, coins]
 	if won: result = "You and Lini left the palace together.\n\n" + result
 	elif story_run and story.king != null and power <= 0: result = "The Demon King ended your run.\n\n" + result
@@ -1121,11 +1185,15 @@ func tick_run(dir: Vector3, dt: float):
 		elif dir != Vector3.ZERO:
 			facing = dir
 			face(hero, facing, dt)
-	if dir != Vector3.ZERO:
-		stride += dt * 10.0
+	var ground_speed := minf(speed.length(), 4.8)
+	stride += ground_speed * dt * (10.0 / 4.8)
+	var local_speed := hero.basis.inverse() * speed
+	var movement := Vector2(local_speed.x, -local_speed.z).limit_length(4.8) / 4.8
+	walk_vector = walk_vector.move_toward(movement, dt * 12.)
 	stealth(dir, dt)
 	update_shield_view()
-	pose(hero, sin(stride) * dir.length(), 0., 0.0, 0.0)
+	var step := sin(stride) * walk_vector
+	pose(hero, step.y, 0., 0., 0., step.x)
 	advance_cut(dt)
 	if mode != "run": return
 	var brush := bushes.brush_at(hero.position, timer)

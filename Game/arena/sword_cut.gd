@@ -21,6 +21,7 @@ static func enemy_pose(f, phase: float):
 	var wrist := smoothstep(.065,.61,phase)
 	var side := -1. if f.tier == 1 else 1.
 	var step: float = f.windup_step * (1.-load)
+	var strafe: float = f.windup_side * (1.-load)
 	var dip := sin(PI * shoulder) * weight
 	var hand_angle: float
 	var lift: float
@@ -51,9 +52,10 @@ static func enemy_pose(f, phase: float):
 		azimuth = lerpf(1.33,-1.17,wrist)
 		elevation = lerpf(.26,-.16,wrist)
 	body.rotation = Vector3(-dip*.11,side*lerpf(-.38,.56,hips)*weight,-side*dip*.055)
-	body.position = Vector3(0,absf(step)*.045-dip*(.24 if king else .075),-dip*.15)
-	body.get_node("LegL").rotation.x = step*.52 + side*weight*.23
-	body.get_node("LegR").rotation.x = -step*.52 - side*weight*.19
+	body.rotation += Vector3(f.lean, 0., f.bank) * (1. - load)
+	body.position = Vector3(0,-.045*step*step-.02*strafe*strafe-dip*(.24 if king else .075),-dip*.15)
+	body.get_node("LegL").rotation = Vector3(step*.52 + side*weight*.23, 0., minf(strafe*.32, .07))
+	body.get_node("LegR").rotation = Vector3(-step*.52 - side*weight*.19, 0., maxf(-strafe*.32, -.07))
 	body.get_node("OffArm").rotation.x = step*.28 + side*lerpf(-.36,.42,shoulder)*weight
 	var reach := Vector3(sin(hand_angle)*cos(lift),sin(lift),-cos(hand_angle)*cos(lift))
 	var rest := Quaternion.from_euler(Vector3(-step*.18,0,-.13))

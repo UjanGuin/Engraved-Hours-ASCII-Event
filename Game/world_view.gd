@@ -100,13 +100,14 @@ func move_input() -> Vector3:
 func face(actor: Node3D, dir: Vector3, dt: float):
 	if dir.length_squared() > 0.001: actor.rotation.y = lerp_angle(actor.rotation.y, atan2( - dir.x, - dir.z), minf(1.0, dt * 17.0))
 
-func pose(actor: Node3D, walk: float, swing: float, lean: float, tilt: float):
+func pose(actor: Node3D, walk: float, swing: float, lean: float, tilt: float, side := 0.):
 	var body: Node3D = actor.get_node("Body")
-	body.position.y = absf(walk) * 0.045
+	# Drop the hips as the feet spread, then rise over the planted foot.
+	body.position.y = -.045 * walk * walk - .02 * side * side
 	body.rotation.z = tilt
 	body.rotation.x = lean
-	body.get_node("LegL").rotation.x = walk * 0.52
-	body.get_node("LegR").rotation.x = - walk * 0.52
+	body.get_node("LegL").rotation = Vector3(walk * .52, 0., minf(side * .32, .07))
+	body.get_node("LegR").rotation = Vector3(-walk * .52, 0., maxf(-side * .32, -.07))
 	body.get_node("SwordArm").rotation = Vector3( - walk * 0.18 + swing * 0.68, swing * 0.91, - 0.13 - swing * 0.18)
 	body.get_node("OffArm").rotation.x = walk * 0.28
 

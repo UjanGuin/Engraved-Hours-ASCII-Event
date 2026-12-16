@@ -11,6 +11,8 @@ Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which 
 
 Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk over a flag with **25 coins** to save your position. Before the final fight you can revive three times at the latest flag you bought. Each revival resets power to **100/100** and keeps your score, coins and gear. Once the Demon King appears, a fatal hit from his blade or fire ends the run even if you have revivals left.
 
+The title screen shows **Wins** beside Quit. Defeating the Demon King on any difficulty adds one win immediately. Wins are saved locally, alongside your separate Practice best score. Earlier versions did not track victories.
+
 Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare four outfits from the same angle. Your choice carries into both modes and does not change your strength.
 
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
