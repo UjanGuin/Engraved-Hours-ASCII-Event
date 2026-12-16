@@ -8,7 +8,7 @@ const APPROACH_DISTANCE := 19.0
 const ROUTE_DISTANCE := TRAVEL_SECONDS * 4.8 + 86.0 * (19.0 - 4.8) * .21
 const DOOR := Vector2(0, ROUTE_DISTANCE + APPROACH_DISTANCE)
 const MANSION := DOOR + Vector2(0, 4.9)
-const FOYER_HALF := 2.6
+const Palace = preload("res://arena/mansion.gd")
 const KNIFE_STALL_ROUTE := Vector2(-1.0, 300.0)
 const GATE_HALF := 3.5
 const WALL_STEP := 4.0
@@ -26,15 +26,18 @@ var right: Vector3
 var gate := Node3D.new()
 var mansion := Node3D.new()
 var doors: Array[Node3D] = []
-var foyer_roof: Array[Node3D] = []
+var foyer_roof := Node3D.new()
 var mansion_walls: Array[Rect2] = []
 var wall_sections: Array[Node3D] = []
 var wall_band := -2147483647
 var guards_left := 2
 var guards_awake := false
+var gate_push := 0.0
+const PUSH_SECONDS := .75
 var inside := false
 var king_released := false
 var king
+var fire := preload("res://arena/king_fire.gd").new()
 var king_stride_distance := 0.0
 var quake_strength := 0.0
 var quake_elapsed := 0.0
@@ -68,6 +71,8 @@ func setup(host):
 			box(section, Vector3(x, 5.85, 0), Vector3(.58, .65, 1.05), STONE)
 	danger = game.ring_mesh(.85, BOSS_RANGE, BOSS_ARC, Color("#8f3936"))
 	add_child(danger)
+	add_child(fire)
+	fire.setup(game)
 	hide()
 
 func box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color, rotation := Vector3.ZERO):
@@ -90,56 +95,12 @@ func build_gate():
 	box(gate, Vector3(0, 6.1, 0), Vector3(7.4, .2, 1.65), EDGE)
 
 func build_mansion():
-	box(mansion, Vector3(0, .015, 0), Vector3(21, .035, 9.5), STONE.darkened(.32))
-	box(mansion, Vector3(0, .045, 1.1), Vector3(4.62, .045, 5.4), Color("#463c3c"))
-	var wing_width := 9.55 - FOYER_HALF
-	mansion_walls.append(Rect2(-9.55, MANSION.y - 3.6, wing_width, 8.2))
-	mansion_walls.append(Rect2(FOYER_HALF, MANSION.y - 3.6, wing_width, 8.2))
-	mansion_walls.append(Rect2(-FOYER_HALF, MANSION.y + 2.35, FOYER_HALF * 2.0, 2.25))
-	box(mansion, Vector3(0, 4.2, -3.48), Vector3(FOYER_HALF * 2.0, 7.4, 2.25), STONE)
-	foyer_roof.append(box(mansion, Vector3(0, 5.96, -.6), Vector3(FOYER_HALF * 2.0, 3.88, 8.0), STONE))
-	foyer_roof.append(box(mansion, Vector3(0, 8, -.6), Vector3(FOYER_HALF * 2.0, .45, 8.55), EDGE))
-	foyer_roof.append(box(mansion, Vector3(0, 9.1, -.6), Vector3(10, 2.15, 6.5), STONE))
-	foyer_roof.append(box(mansion, Vector3(0, 10.3, -.6), Vector3(10.55, .3, 7), EDGE))
-	for side in [-1, 1]:
-		var wing_center: float = side * (FOYER_HALF + wing_width * .5)
-		box(mansion, Vector3(wing_center, 4.2, -.6), Vector3(wing_width, 7.4, 8), STONE)
-		box(mansion, Vector3(wing_center, 8, -.6), Vector3(wing_width, .45, 8.55), EDGE)
-		box(mansion, Vector3(side * FOYER_HALF, 1.95, 3.57), Vector3(.24, 3.9, .31), EDGE)
-		box(mansion, Vector3(side * 8.4, 5, 1.1), Vector3(3, 9.6, 4.8), STONE)
-		box(mansion, Vector3(side * 8.4, 9.9, 1.1), Vector3(3.5, .35, 5.2), EDGE)
-		for x in [2.6, 5.5, 8.4]:
-			box(mansion, Vector3(side * x, 3.7, 3.53), Vector3(.26, 6.5, .33), EDGE)
-			box(mansion, Vector3(side * x, 5.1, 3.77), Vector3(.46, 1.33, .12), GOLD.darkened(.38))
-		# Lighted windows and carved pillars make the entrance read as a palace.
-		for x in [5.5, 8.4]:
-			var window: MeshInstance3D = box(mansion, Vector3(side * x, 2.95, 3.57), Vector3(.92, 1.56, .08), Color("#754d37"))
-			var glass: StandardMaterial3D = window.material_override
-			glass.emission_enabled = true
-			glass.emission = Color("#c47c42")
-			glass.emission_energy_multiplier = .38
-			box(mansion, Vector3(side * x, 2.95, 3.64), Vector3(.1, 1.52, .06), GOLD.darkened(.22))
-			box(mansion, Vector3(side * x, 2.95, 3.65), Vector3(.88, .1, .06), GOLD.darkened(.22))
-		box(mansion, Vector3(side * 2.95, 2.12, 3.51), Vector3(.3, 4.2, .42), STONE.lightened(.1))
-		box(mansion, Vector3(side * 2.95, 4.28, 3.53), Vector3(.48, .2, .6), GOLD)
-		box(mansion, Vector3(side * 2.95, .2, 3.53), Vector3(.54, .35, .64), EDGE)
-		box(mansion, Vector3(side * 4.0, 2.5, 3.75), Vector3(.3, .85, .3), GOLD.darkened(.3))
-		var lamp: MeshInstance3D = game.street.part(mansion, "ball", Vector3(side * 4.0, 2.85, 3.75), Vector3(.32, .42, .26), Color("#efb76d"))
-		var lamp_mat: StandardMaterial3D = lamp.material_override
-		lamp_mat.emission_enabled = true
-		lamp_mat.emission = Color("#ef963f")
-		lamp_mat.emission_energy_multiplier = 1.1
-	box(mansion, Vector3(0, 4.52, 3.5), Vector3(6.05, .28, .48), EDGE)
-	box(mansion, Vector3(0, 4.68, 3.53), Vector3(5.72, .1, .43), GOLD.darkened(.18))
-	box(mansion, Vector3(0, 5.12, 3.46), Vector3(.77, .77, .2), GOLD, Vector3(0, 0, PI / 4.0))
-	box(mansion, Vector3(0, 5.12, 3.59), Vector3(.38, .38, .08), Color("#733a3d"), Vector3(0, 0, PI / 4.0))
-	box(mansion, Vector3(-.55, 5.05, 3.48), Vector3(.38, .38, .18), EDGE)
-	box(mansion, Vector3(.55, 5.05, 3.48), Vector3(.38, .38, .18), EDGE)
-	for side in [-1, 1]:
-		box(mansion, Vector3(side * 8.4, 10.55, -.6), Vector3(1.3, .3, 1.4), GOLD.darkened(.24))
-		game.street.part(mansion, "cone", Vector3(side * 8.4, 11.35, -.6), Vector3(.68, 1.35, .72), STONE.lightened(.12))
-	for i in 3:
-		box(mansion, Vector3(0, .09 + i * .088, 5.6 - i * .42), Vector3(4.5, .17 + i * .176, .53), EDGE)
+	mansion.add_child(foyer_roof)
+	Palace.new().build(game.street, mansion, foyer_roof)
+	# The opening is a real passage. Only the two wings and rear hall block motion.
+	for x in [-Palace.HALF, Palace.ENTRY]:
+		mansion_walls.append(Rect2(x, MANSION.y - Palace.FRONT, Palace.HALF - Palace.ENTRY, Palace.FRONT + Palace.REAR))
+	mansion_walls.append(Rect2(-Palace.ENTRY, MANSION.y + Palace.HALL, Palace.ENTRY * 2, Palace.REAR - Palace.HALL))
 
 func origin() -> Vector3:
 	return Vector3(game.map_origin.x, 0, game.map_origin.y) * game.GRID
@@ -163,9 +124,11 @@ func wall_depth(x: float) -> float:
 	return GATE.y - .10 * spread - 5.0 * (sqrt(1.0 + pow(spread / 45.0, 2)) - 1.0)
 
 func reset(active: bool):
+	fire.stop()
 	visible = active
 	guards_left = 2
 	guards_awake = false
+	gate_push = 0.0
 	inside = false
 	king_released = false
 	king = null
@@ -203,13 +166,12 @@ func refresh_geometry(force := false):
 	gate.position = local(GATE)
 	mansion.position = local(MANSION)
 	gate.visible = at.distance_squared_to(GATE) < 95.0 * 95.0
-	mansion.visible = at.distance_squared_to(MANSION) < 100.0 * 100.0
-	var within_entry := absf(at.x) < FOYER_HALF + 1.0 and at.y >= MANSION.y - 4.2
-	for roof_piece in foyer_roof: roof_piece.visible = not within_entry
+	mansion.visible = at.distance_squared_to(MANSION) < 160.0 * 160.0 and at.y < MANSION.y + Palace.REAR
+	foyer_roof.visible = absf(at.x) > Palace.ENTRY or at.y < MANSION.y - Palace.FRONT - .8
 	for index in 2:
 		var side := -1 if index == 0 else 1
 		doors[index].position.x = side * GATE_HALF
-		doors[index].rotation.y = side * 1.37 if guards_left == 0 else 0.0
+		doors[index].rotation.y = -side * 1.49 * smoothstep(0.0, 1.0, gate_push)
 	var band := roundi(at.x / WALL_STEP)
 	if band == wall_band and not force: return
 	wall_band = band
@@ -227,19 +189,20 @@ func refresh_geometry(force := false):
 		section.visible = absf(at.y - wall_depth(middle)) < 65.0
 
 func limit_motion(from: Vector3, to: Vector3, radius: float) -> Vector3:
-	var a := route(from + origin())
 	var b := route(to + origin())
-	if guards_left > 0 or absf(b.x) >= GATE_HALF - radius:
+	# Preserve local movement precision throughout the long open stretch.
+	if b.y > GATE.y + radius and b.y < DOOR.y - 3.0 and (from + origin()).dot(forward) > GATE.y: return to
+	var a := route(from + origin())
+	if gate_push < 1.0 or absf(b.x) >= GATE_HALF - radius:
 		var old_side := a.y - wall_depth(a.x)
 		var new_wall := wall_depth(b.x)
 		if old_side <= 0 and b.y > new_wall - radius:
 			b.y = minf(b.y, new_wall - radius + maxf(0, old_side + radius))
 		elif old_side > 0 and b.y < new_wall + radius:
 			b.y = maxf(b.y, new_wall + radius - maxf(0, radius - old_side))
-	if absf(b.y - MANSION.y) < 7.0:
-		if mansion_blocked(b, radius):
-			b = Vector2(b.x, a.y) if not mansion_blocked(Vector2(b.x, a.y), radius) else Vector2(a.x, b.y)
-			if mansion_blocked(b, radius): b = a
+	if b.y > DOOR.y - 3.0 and mansion_blocked(b, radius):
+		b = Vector2(b.x, a.y) if not mansion_blocked(Vector2(b.x, a.y), radius) else Vector2(a.x, b.y)
+		if mansion_blocked(b, radius): b = a
 	return local(b)
 
 func mansion_blocked(at: Vector2, radius: float) -> bool:
@@ -247,19 +210,32 @@ func mansion_blocked(at: Vector2, radius: float) -> bool:
 		if wall.grow(radius).has_point(at): return true
 	return false
 
-func tick(dt: float):
+func tick(dt: float, movement := Vector3.ZERO):
 	advance_caption(dt)
 	var at := route(game.hero.position + origin())
+	if guards_left == 0 and gate_push < 1.0:
+		var touching := absf(at.x) < GATE_HALF - 1.0 and at.y >= GATE.y - 1.05
+		if touching and movement.dot(forward) > .3:
+			gate_push = minf(1.0, gate_push + dt / PUSH_SECONDS)
+			if gate_push >= 1.0:
+				game.lock_story_zoom()
+				game.audio.play("found")
+				caption_left = 0.0
+				caption = ""
 	refresh_geometry()
 	if not guards_awake and at.distance_to(GATE) < 9.0:
 		guards_awake = true
 		start_lines(["Two guards stand between me and Lini."])
-	if not inside and guards_left == 0 and at.y > GATE.y + 2.0:
+	if not inside and gate_push >= 1.0 and at.y > GATE.y + 2.0:
 		inside = true
 		start_lines(["Keep going. Lini is somewhere ahead."])
+	if king != null:
+		fire.tick(dt)
+		return
 	if not inside or king_released: return
 	if game.timer >= TRAVEL_SECONDS and at.distance_squared_to(DOOR) <= APPROACH_DISTANCE * APPROACH_DISTANCE:
 		king_released = true
+		game.perfect.hide()
 		game.clean_foes()
 		var approach := Vector2(0, 2.3)
 		if at.distance_to(DOOR - approach) < 2.0: approach.y += 2.0
@@ -268,6 +244,7 @@ func tick(dt: float):
 		king.maximum = 620
 		king.power = king.maximum
 		king.delay = .9
+		fire.start()
 		var body: Node3D = king.body.get_node("Body")
 		for x in [-.24, 0., .24]:
 			game.street.part(body, "cone", Vector3(x, 2.49, -.05), Vector3(.18, .36, .18), GOLD)
@@ -304,10 +281,11 @@ func defeated(role: String):
 	if role == "guard":
 		guards_left -= 1
 		if guards_left == 0:
-			game.lock_story_zoom()
-			refresh_geometry(true)
-			start_lines(["The gate is open. Go through."])
+			lines.clear()
+			caption_left = 0.0
+			start_lines(["Walk against the gate to push it open."])
 	elif role == "king":
+		fire.stop()
 		king = null
 		danger.hide()
 		game.clean_foes()
@@ -330,6 +308,8 @@ func defeated(role: String):
 
 func tick_ending(dt: float):
 	ending_time += dt
+	game.timer += dt
+	var before: Vector3 = game.hero.position
 	advance_caption(dt)
 	if ending_time < 5.8:
 		walk_to(lini, reunion + right * .8, dt)
@@ -337,6 +317,8 @@ func tick_ending(dt: float):
 	else:
 		walk_to(lini, reunion + right * .8 - forward * 9, dt)
 		walk_to(game.hero, reunion - right * .8 - forward * 9, dt)
+	var speed: Vector3 = (game.hero.position - before) / maxf(dt, .00001)
+	game.coat.update_motion(speed, game.timer, dt, game.bushes.brush_at(game.hero.position, game.timer))
 	if ending_time >= 10.5: game.finish_run(true)
 
 func walk_to(actor: Node3D, target: Vector3, dt: float):

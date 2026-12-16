@@ -25,18 +25,25 @@ func setup_window():
 	if DisplayServer.get_name()=="headless": return
 	var screen:=get_window().current_screen
 	render_size=DisplayServer.screen_get_size(screen)
-	Engine.max_fps=maxi(1,roundi(DisplayServer.screen_get_refresh_rate(screen)))
-	if Engine.max_fps<10: Engine.max_fps=60
+	var refresh := roundi(DisplayServer.screen_get_refresh_rate(screen))
+	var limit := refresh if refresh >= 10 else 60
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--eh-fps="):
-			Engine.max_fps=clampi(arg.trim_prefix("--eh-fps=").to_int(),15,1000)
+			limit=clampi(arg.trim_prefix("--eh-fps=").to_int(),15,1000)
 		elif arg.begins_with("--eh-size="):
 			var dims:=arg.trim_prefix("--eh-size=").split("x")
 			if dims.size()==2 and dims[0].to_int()>0 and dims[1].to_int()>0:
 				render_size=Vector2i(dims[0].to_int(),dims[1].to_int()).min(render_size)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	# At native refresh the swap interval already paces frames. An independent
+	# software sleep can miss a refresh when the timers drift out of phase.
+	var synced := DisplayServer.window_get_vsync_mode() == DisplayServer.VSYNC_ENABLED
+	Engine.max_fps = frame_limit(refresh,limit,synced)
 	get_window().borderless=false
 	get_window().mode=Window.MODE_MAXIMIZED
+
+func frame_limit(refresh: int, requested: int, synced: bool) -> int:
+	return 0 if synced and refresh >= 10 and requested >= refresh else requested
 
 func setup_scene():
 	surface.own_world_3d = true

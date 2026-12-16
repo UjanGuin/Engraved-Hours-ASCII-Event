@@ -1,28 +1,17 @@
 extends Node3D
 
 var drops:Array[Dictionary]=[]
-var lines:Array[Dictionary]=[]
+var tracks: Dictionary = {}
 var sparks: Array[Dictionary] = []
-var trail:=MeshInstance3D.new()
-var ribbon:=ImmediateMesh.new()
-var glint:=StandardMaterial3D.new()
 var red:=StandardMaterial3D.new()
 var fleck:=SphereMesh.new()
-var camera: Camera3D
-const GLINT_LIFETIME := .03
-const GLINT_HEAD_HALF_WIDTH := .0055
-const GLINT_TAIL_HALF_WIDTH := .0012
+const GLINT_LIFETIME := .027
 
 func _ready():
-	glint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	glint.cull_mode=BaseMaterial3D.CULL_DISABLED
-	glint.albedo_color=Color("#9da8a9")
 	red.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	red.albedo_color=Color("#df3433")
 	fleck.radial_segments=6
 	fleck.rings=2
-	trail.mesh=ribbon
-	add_child(trail)
 
 func mark(at:Vector3,away:Vector3):
 	for i in 4:
@@ -35,8 +24,15 @@ func mark(at:Vector3,away:Vector3):
 		var side:=Vector3(-away.z,0,away.x)*(i-1.5)*.33
 		drops.append({"node":node,"speed":away*(.36+i*.14)+side+Vector3.UP*(.6+.3*i),"life":.43})
 
-func streak(a:Vector3,b:Vector3):
-	if a.distance_squared_to(b)>.00001: lines.append({"a":a,"b":b,"life":GLINT_LIFETIME})
+func streak(blade: Node3D, a: Vector3, b: Vector3, step: float, age := 0.0):
+	var speed := a.distance_to(b) / maxf(step, .00001)
+	if speed < 3.0: return
+	var id := blade.get_instance_id()
+	if not tracks.has(id): tracks[id] = []
+	var points: Array = tracks[id]
+	if points.is_empty():
+		points.append({"at": a, "age": age + step, "speed": speed})
+	points.append({"at": b, "age": age, "speed": speed})
 
 func clash(at: Vector3):
 	sparks.append({"at": at, "life": .18})
@@ -53,38 +49,21 @@ func tick(dt:float):
 		if d.life<=0.:
 			d.node.queue_free()
 			drops.remove_at(i)
-	ribbon.clear_surfaces()
-	for i in range(lines.size()-1,-1,-1):
-		lines[i].life-=dt
-		if lines[i].life<=0.: lines.remove_at(i)
-	if lines.is_empty(): return
-	ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLES,glint)
-	for line in lines:
-		var fade := clampf(float(line.life) / GLINT_LIFETIME, 0.0, 1.0)
-		var movement: Vector3 = line.b - line.a
-		var side := Vector3.RIGHT
-		if is_instance_valid(camera):
-			var view_right := camera.global_basis.x
-			var view_up := camera.global_basis.y
-			side = view_right * movement.dot(view_up) - view_up * movement.dot(view_right)
-			if side.length_squared() < 0.000001: side = view_right
-		side = side.normalized()
-		var head := side * GLINT_HEAD_HALF_WIDTH * fade
-		var tail := side * GLINT_TAIL_HALF_WIDTH * fade
-		for point in [line.a-tail,line.a+tail,line.b+head,line.a-tail,line.b+head,line.b-head]:
-			ribbon.surface_add_vertex(point)
-	ribbon.surface_end()
+	for id in tracks.keys():
+		var points: Array = tracks[id]
+		for point in points: point.age += dt
+		while not points.is_empty() and points.front().age >= GLINT_LIFETIME:
+			points.pop_front()
+		if points.is_empty(): tracks.erase(id)
 
 func shift(offset:Vector3):
 	for d in drops: d.node.position-=offset
 	for spark in sparks: spark.at -= offset
-	for line in lines:
-		line.a-=offset
-		line.b-=offset
+	for points in tracks.values():
+		for point in points: point.at -= offset
 
 func clear():
 	for d in drops: d.node.queue_free()
 	drops.clear()
 	sparks.clear()
-	lines.clear()
-	ribbon.clear_surfaces()
+	tracks.clear()

@@ -22,12 +22,39 @@ func bar(at: Vector2, width: float, ratio: float, color: Color, height:= 5.0):
 	draw_rect(Rect2(at, Vector2(width, height)), Color("#363432"))
 	draw_rect(Rect2(at, Vector2(width * clampf(ratio, 0.0, 1.0), height)), color)
 
+func draw_glints():
+	# Project the recorded arc after the ASCII pass so a thin highlight survives
+	# even when it falls between the samples that form a single character.
+	var lag := (1.0 - Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second
+	var camera_offset: Vector3 = game.camera.global_position - game.camera.get_global_transform_interpolated().origin
+	for id in game.effects.tracks:
+		var blade := instance_from_id(id) as Node3D
+		if not is_instance_valid(blade) or not blade.is_visible_in_tree(): continue
+		var samples: Array = game.effects.tracks[id]
+		var path := PackedVector2Array()
+		var colors := PackedColorArray()
+		for sample in samples:
+			var age: float = sample.age - lag
+			if age < 0.0: continue
+			var fade := 1.0 - smoothstep(0.0, game.effects.GLINT_LIFETIME, age)
+			var strength := smoothstep(3.0, 23.0, sample.speed)
+			path.append(game.screen_pos(sample.at + camera_offset))
+			colors.append(Color(.55, .62, .65, .31 * fade * strength))
+		if samples.back().age <= lag + .00001:
+			var tip := blade.get_global_transform_interpolated() * (Vector3.UP * 1.83)
+			var head: Vector2 = game.screen_pos(tip + camera_offset)
+			var shine := smoothstep(3.0, 23.0, samples.back().speed)
+			path.append(head)
+			colors.append(Color(.68, .74, .76, .42 * shine))
+		if path.size() >= 2: draw_polyline_colors(path, colors, 1.0, true)
+
 func _draw():
 	if game == null: return
 	if game.mode == "ending":
 		story_caption()
 		return
 	if game.mode != "run": return
+	if not game.effects.tracks.is_empty(): draw_glints()
 	for drop in game.effects.drops:
 		var spot:Vector2=game.screen_pos(drop.node.position)
 		var r:=maxf(1.5,3.8*float(drop.life)/.43)
@@ -44,7 +71,8 @@ func _draw():
 	words(Vector2(42, 81), "%d / %d" % [ceili(game.power), game.maximum], 26, WHITE)
 	bar(Vector2(42, 94), 232, game.power / game.maximum, GOLD)
 	var x:= size.x - 255.0
-	draw_rect(Rect2(x - 18, 24, 232, 93), BLACK)
+	var fighting_king: bool = game.story_run and game.story.king != null
+	draw_rect(Rect2(x - 18, 24, 232, 202 if fighting_king else 93), BLACK)
 	words(Vector2(x, 54), "SCORE", 15, MUTED)
 	words(Vector2(x + 87, 56), str(game.score), 26, WHITE)
 	words(Vector2(x, 89), "COINS", 15, GOLD)
@@ -105,10 +133,22 @@ func _draw():
 		draw_rect(Rect2(p - Vector2(12, 21), Vector2(width + 24, 34)), BLACK)
 		words(p, game.notice, 19, WHITE)
 	words(Vector2(36, size.y - 35), "WASD  Move    Click  Attack    P  Switch    Space  Dash    Right click  Shield    Q  Knife    G  Hide    Esc  Pause", 16, MUTED)
-	var looks_left: int = maxi(0, 2 - game.map_looks)
-	var map_text := "M  Map · %d look left" % looks_left if looks_left > 0 else "MAP USED"
-	var map_width := mono.get_string_size(map_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	words(Vector2(size.x - map_width - 36, size.y - 35), map_text, 16, MUTED if looks_left == 0 else GOLD)
+	if game.perfect_mode:
+		var run = game.perfect
+		var status := "No checkpoint"
+		if game.story.king_released: status = "No revivals"
+		elif run.checkpoint.is_finite(): status = "Revivals left  ·  %d" % run.returns_left
+		words(Vector2(x, 173), status, 16, RED if game.story.king_released else MINT)
+		for marker in run.markers:
+			if not marker.is_visible_in_tree(): continue
+			var spot: Vector2 = game.screen_pos(marker.position + Vector3.UP * 1.56)
+			if Rect2(98, 125, size.x - 196, size.y - 220).has_point(spot):
+				words(spot - Vector2(66, 0), "CHECKPOINT · 25", 15, MINT)
+	else:
+		var looks_left: int = maxi(0, 2 - game.map_looks)
+		var map_text := "M  Map · %d look left" % looks_left if looks_left > 0 else "MAP USED"
+		var map_width := mono.get_string_size(map_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		words(Vector2(size.x - map_width - 36, size.y - 35), map_text, 16, MUTED if looks_left == 0 else GOLD)
 	if game.story_run:
 		story_caption()
 		story_objective()
@@ -122,9 +162,33 @@ func story_caption():
 	draw_rect(Rect2(at - Vector2(21, 27), Vector2(3, 43)), GOLD)
 	words(at, caption, 21, WHITE)
 
+func king_direction() -> Vector2:
+	var delta: Vector2 = game.screen_pos(game.story.king.body.position) - game.screen_pos(game.hero.position)
+	return Vector2.UP if delta.is_zero_approx() else delta.normalized()
+
+func king_compass():
+	var center := Vector2(size.x - 79, 161)
+	var tip := king_direction()
+	var wing := tip.orthogonal()
+	draw_circle(center, 36, BLACK)
+	draw_arc(center, 32, 0, TAU, 64, GOLD.darkened(.34), 1.4, true)
+	for i in 8:
+		var ray := Vector2.UP.rotated(i * PI / 4)
+		draw_line(center + ray * (26 if i % 2 == 0 else 29), center + ray * 32, GOLD, 1.4, true)
+	var head := center + tip * 24
+	var base := center - tip * 6
+	draw_colored_polygon(PackedVector2Array([head, base + wing * 11, center - tip * 16]), RED)
+	draw_colored_polygon(PackedVector2Array([head, base - wing * 11, center - tip * 16]), GOLD)
+	draw_circle(center, 3, BLACK)
+	var label := "KING"
+	var width := mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	draw_rect(Rect2(center + Vector2(-28, 34), Vector2(56, 21)), BLACK)
+	words(center + Vector2(-width * .5, 50), label, 16, GOLD)
+
 func story_objective():
 	var story = game.story
 	if story.king != null:
+		king_compass()
 		var left := size.x * .5 - 158
 		draw_rect(Rect2(left - 18, 24, 352, 63), BLACK)
 		words(Vector2(left, 51), "DEMON KING", 19, RED)
@@ -137,8 +201,14 @@ func story_objective():
 	if delta.length() >= 5:
 		var arrows := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
 		label += "  %s" % arrows[posmod(roundi(atan2(delta.x, delta.y) / (PI / 4.0)), 8)]
-	var distance_km: int = story.journey_km(here)
-	label += "  ·  %s km" % ("1,000" if distance_km >= 1000 else str(distance_km))
+	if story.guards_left == 0 and story.gate_push < 1.0:
+		label = "WALK INTO THE GATE TO PUSH"
+		bar(Vector2(size.x * .5 - 129, 66), 258, story.gate_push, GOLD)
+	elif game.perfect_mode:
+		label += "  ·  %d m" % game.perfect.remaining(here)
+	else:
+		var distance_km: int = story.journey_km(here)
+		label += "  ·  %s km" % ("1,000" if distance_km >= 1000 else str(distance_km))
 	var width := mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var at := Vector2((size.x - width) * .5, 52)
 	draw_rect(Rect2(at - Vector2(12, 22), Vector2(width + 24, 32)), BLACK)

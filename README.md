@@ -3,11 +3,15 @@
 A lone swordsman, an endless dark arena, and a world drawn in letters. Read an attacker's windup, cut across its path, and spend the coins you earn on protection or a pistol.
 
 - **Practice** keeps the original endless arena.
-- **Face the Truth** follows a swordsman into the palace to rescue Lini. Defeat the gate guards, survive the courtyard, and face the demon king at the mansion.
+- **Face the Truth** follows a swordsman into the palace to rescue Lini. Defeat both guards, keep walking into the gate to push it open, then make your way to the demon king.
 
-Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. In Face the Truth, the palace journey is marked as **1,000 km**. The fastest direct route takes about ten minutes; fights and detours add travel time.
+Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. The palace route in Simple and Hard is marked as **1,000 km**. The fastest direct route takes about ten minutes. Fights and detours add travel time.
 
-Hover over the swordsman on the title screen and click **<** or **>** to cycle through four outfits. Your choice carries into both modes and does not change your strength.
+**Perfect** is a Face the Truth difficulty with Hard controls and no map. The same route uses a **1,000 m** countdown. Knives appear beside your path with **831 m** left and the pistol appears with **500 m** left. Walk over each to buy it.
+
+Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk over a flag with **25 coins** to save your position. Before the final fight you can revive three times at the latest flag you bought. Each revival resets power to **100/100** and keeps your score, coins and gear. Once the Demon King appears, a fatal hit from his blade or fire ends the run even if you have revivals left.
+
+Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare four outfits from the same angle. Your choice carries into both modes and does not change your strength.
 
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
 
@@ -36,13 +40,15 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 | Throw a knife | Q |
 | Activate a stored shield | Right mouse button |
 | Camouflage | Stand still and hold G |
-| View the map | It opens at the start; press M once more during the run |
+| View the map | Opens at the start, then press M once more. Unavailable in Perfect |
 | Zoom | Mouse wheel |
 | Pause | Esc |
 
 The sword needs time to wind up and travel. A moving opponent can escape its path. A successful cut briefly checks the swing, pushes the opponent back, and leaves a small red drop at the contact point. The coat hem follows changes in speed and direction.
 
 When two blades meet during overlapping swings, they clash and both attacks stop dealing damage.
+
+The compass below your score points toward the Demon King while his health bar is visible, even when he moves off screen. Scroll out during the fight to see the entire mansion. He marks the ground beneath you every 5–9 seconds. Move clear of the glowing circle before it erupts. Each patch can take 40% of your maximum power once.
 
 ![A sword cut making contact with an attacker in the ASCII arena](docs/contact.jpg)
 

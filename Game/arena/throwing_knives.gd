@@ -65,19 +65,25 @@ func reset():
 	at_stall = false
 	cooldown = 0.0
 	stall.hide()
+	clear_flights()
+
+func clear_flights():
 	for shot in airborne: shot.view.queue_free()
 	airborne.clear()
 
 func place_stall():
-	stall.position = game.story.local(stall_route())
+	var at := stall_route()
+	stall.visible = not owned and at.is_finite()
+	if not stall.visible: return
+	stall.position = game.story.local(at)
 	stall.rotation.y = atan2(game.story.forward.x, game.story.forward.z)
-	stall.visible = not owned
 
 func stall_route() -> Vector2:
+	if game.perfect_mode: return game.perfect.knife_route
 	return game.story.KNIFE_STALL_ROUTE if game.story_run else PRACTICE_STALL
 
 func check_purchase():
-	if owned: return
+	if owned or not stall.visible: return
 	var near: bool = game.hero.position.distance_squared_to(stall.position) < 1.0
 	if near and game.coins >= PRICE:
 		game.coins -= PRICE
@@ -94,6 +100,7 @@ func throw_knife():
 	if game.mode != "run" or cooldown > 0.0 or game.swing > 0.0: return
 	if count == 0:
 		if owned: game.message("No knives left")
+		elif game.perfect_mode: game.message("Knives appear with 831 m left" if not stall.visible else "Walk over the knives with 30 coins")
 		else: game.message("Find throwing knives near the start" if game.story_run else "Find throwing knives forward and left of spawn")
 		return
 	var direction: Vector3 = game.attack_direction(RANGE)

@@ -20,6 +20,7 @@ func _ready():
 	make("paper", 510.0, 0.12, 0.13)
 	make("dodge", 143.0, 0.18, 0.2)
 	make("found", 392.0, 0.63, 0.25)
+	make("fire", 68.0, 1.12, 0.32)
 
 func make(key: String, hz: float, dur: float, amp: float):
 	var rate:= 22050
@@ -28,6 +29,7 @@ func make(key: String, hz: float, dur: float, amp: float):
 	data.resize(count * 2)
 	var rng:= RandomNumberGenerator.new()
 	rng.seed = 98
+	var rumble := 0.0
 	for i in count:
 		var t:= float(i) / rate
 		var env:= minf(1.0, t / 0.008) * exp(-5.0 * t / dur) * minf(1.0, (dur - t) / 0.025)
@@ -35,6 +37,9 @@ func make(key: String, hz: float, dur: float, amp: float):
 		var v:= sin(phase) * 0.58 + sin(phase * 2.401) * 0.24 + sin(phase * 3.91) * 0.18
 		if key in ["step", "paper", "blade", "dodge", "strike"]:
 			v = v * 0.25 + rng.randf_range( - 0.75, 0.75)
+		elif key == "fire":
+			rumble = lerpf(rumble, rng.randf_range(-1.0, 1.0), .095)
+			v = v * .22 + rumble * 2.2 + rng.randf_range(-.12, .12)
 		data.encode_s16(i * 2, int(clampf(v * env * amp, -1, 1) * 32767))
 	var stream:= AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS

@@ -28,8 +28,17 @@ func advance(seconds: float, dir:= Vector3.ZERO):
 	for i in ceili(seconds * 120):
 		if g.mode == "run": g.tick_run(dir, 1.0 / 120.0)
 
-func verify():
+func practice():
 	g.begin()
+	if g.mode == "map": g.resume_run()
+
+func verify():
+	verify_title_angles()
+	verify_frame_pacing()
+	verify_enemy_swings()
+	verify_story()
+	verify_fire_and_cloth()
+	practice()
 	g.spawn_in=500.
 	g.dash(Vector3.RIGHT)
 	g.tick_run(Vector3.ZERO,.10)
@@ -40,7 +49,7 @@ func verify():
 	advance(7.)
 	g.dash(Vector3.LEFT)
 	expect(g.dash_direction==Vector3.LEFT,"Dash recharges")
-	g.begin()
+	practice()
 	g.spawn_in=500.
 	var escaped=g.add_foe(0,Vector3.RIGHT*1.4)
 	click(MOUSE_BUTTON_LEFT)
@@ -48,7 +57,7 @@ func verify():
 	advance(.52)
 	expect(escaped.power==24 and g.effects.drops.is_empty(),"An enemy leaving the blade path avoids the hit")
 	verify_equipment()
-	g.begin()
+	practice()
 	g.spawn_in = 500.0
 	var f = g.add_foe(0, Vector3(1.4, 0, 0))
 	click(MOUSE_BUTTON_LEFT)
@@ -157,11 +166,259 @@ func verify():
 	expect(g.foes.size() == 1 and g.foes[0].tier == 2, "Equivalent threat can spawn as one heavy attacker")
 	g.receive_damage(1000)
 	expect(g.mode == "over", "Death ends the run")
-	g.begin()
+	practice()
 	expect(g.score == 0 and g.coins == 0 and g.power == 100 and not g.hidden_now, "Restart clears run state")
 
+func travel(metres: float, lateral: float):
+	var depth := lerpf(g.story.GATE.y, g.story.DOOR.y, metres / 1000.0)
+	g.hero.position = g.story.local(Vector2(lateral, depth))
+	g.tick_run(Vector3.ZERO, 1.0 / 120.0)
+	g.camera_view(1.0, true)
+
+func verify_title_angles():
+	var center: Vector2 = g.screen_pos(g.hero.position + Vector3.UP * g.PLAYER_CENTER)
+	for direction in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+		var cursor: Vector2 = center + direction * 110.0
+		g.update_outfit_controls(cursor, .1)
+		expect(g.outfit_controls.visible and (-g.hero.basis.z).dot(g.aim_direction(cursor)) > .999, "Title hover follows cursor from every side")
+	var angle: float = g.hero.rotation.y
+	g.update_outfit_controls(g.outfit_next.position + g.outfit_next.size * .5, .1)
+	g.outfit_next.pressed.emit()
+	expect(g.costume_index == 1 and is_equal_approx(g.hero.rotation.y, angle), "Switching outfits preserves preview angle")
+	g.outfit_prev.pressed.emit()
+	g.update_outfit_controls(Vector2.ZERO, .1)
+	expect(not g.outfit_controls.visible and g.costume_index == 0, "Leaving the preview restores idle mode")
+
+func verify_frame_pacing():
+	expect(g.frame_limit(240,240,true) == 0, "Native refresh uses one frame pacer")
+	expect(g.frame_limit(240,120,true) == 120, "Manual lower frame cap is respected")
+	expect(g.frame_limit(240,240,false) == 240 and g.frame_limit(-1,60,true) == 60, "Software limit works without display timing")
+	practice()
+	var first = g.add_foe(1,Vector3.RIGHT*3)
+	g.Cut.apply_pose(first.body,.52)
+	first.power = 1
+	g.clean_foes()
+	var second = g.add_foe(1,Vector3.LEFT*4)
+	expect(second.body == first.body and second.power == 48 and second.body.visible, "Wave reuses the model with fresh combat state")
+	expect(second.body.get_node("Body").rotation.is_zero_approx(), "No stale swing on reused model")
+	g.clean_foes()
+	g.spawn_in = 9999.
+	var smooth := true
+	var streaming := false
+	for i in 6300:
+		var previous: Vector3 = g.camera.position + g.story.origin()
+		g.tick_run(g.story.forward,1./120.)
+		g.camera_view(1./120.)
+		if i == 720: streaming = g.active_cell != Vector2i.ZERO and g.map_origin == Vector2i.ZERO
+		if i > 150 and (g.camera.position + g.story.origin() - previous).distance_to(g.story.forward * .04) > .0001:
+			smooth = false
+	expect(streaming, "Nearby scenery streams without resetting the camera")
+	expect(smooth and g.map_origin.y <= -16, "Camera keeps a steady speed through multiple world shifts")
+
+func verify_enemy_swings():
+	for kind in 4:
+		practice()
+		var king := kind == 3
+		if king:
+			g.hero.position = g.story.local(g.story.DOOR - Vector2(0,5))
+			g.recenter_world()
+		var start: Vector3 = g.hero.position
+		var position_before: Vector3 = start + g.story.forward * (2.8 if king else 1.45)
+		var f = g.add_foe(mini(kind,2),position_before,2.18 if king else 0.)
+		if king: f.role = "king"
+		g.face(f.body,-g.story.forward,1.)
+		f.delay = 0.
+		g.enemy_turn(f,1./120.)
+		var blade: Node3D = f.body.get_node("Body/SwordArm/Sword")
+		var previous: Vector3 = g.sword_tip(blade)
+		var continuous := true
+		var clean_contact := false
+		for frame in 300:
+			g.effects.tick(1./120.)
+			var charging: bool = f.windup
+			g.enemy_turn(f,1./120.)
+			var tip: Vector3 = g.sword_tip(blade)
+			var max_step := .16 if charging else .44
+			if tip.y < .01 or tip.distance_to(previous) > max_step*f.body.scale.x: continuous = false
+			if f.landed and not clean_contact:
+				var contact := Geometry3D.get_closest_points_between_segments(
+					blade.to_global(Vector3.UP*.20),tip,g.hero.position+Vector3.UP*.50,
+					g.hero.position+Vector3.UP*(1.90+g.LEG_EXTENSION))
+				clean_contact = contact[0].distance_to(contact[1]) <= .38 + .075*f.body.scale.x and not g.effects.drops.is_empty()
+			previous = tip
+			if not f.windup and f.cut_time == 0.: break
+		expect(continuous,"Continuous windup, swing and recovery for enemy %d" % kind)
+		expect(clean_contact and g.power == [91,84,74,24][kind], "Only one blade contact damages the player for enemy %d" % kind)
+		f.delay = 0.
+		g.enemy_turn(f,1./120.)
+		g.hero.position = f.body.position + g.story.right*8.
+		var hp: float = g.power
+		for i in 245:
+			g.enemy_turn(f,1./120.)
+			if not f.windup and f.cut_time == 0.: break
+		expect(g.power == hp and not f.landed, "A dodged swing misses for enemy %d" % kind)
+		g.hero.position = start
+		f.body.position = position_before
+		g.face(f.body,-g.story.forward,1.)
+		g.face(g.hero,g.story.forward,1.)
+		g.swing = g.Cut.DURATION * .54
+		g.cut_landed = false
+		f.aim = -g.story.forward
+		f.cut_time = f.cut_duration() * .68
+		expect(g.try_clash(f) and f.landed and g.cut_landed and f.impact_pause > 0., "Both blades stop on a clash for enemy %d" % kind)
+
+func verify_story():
+	for side in [-1,1]:
+		expect(g.story.mansion_blocked(g.story.MANSION + Vector2(44*side,22),.5), "Outer mansion towers block movement")
+		expect(not g.story.mansion_blocked(g.story.MANSION + Vector2(51*side,22),.5), "Mansion perimeter is walkable")
+	expect(not g.story.mansion_blocked(g.story.MANSION + Vector2(0,.85),.65), "Lini can walk out of the enlarged entrance")
+	expect(g.story.mansion_blocked(g.story.MANSION + Vector2(0,10),.5), "Rear hall blocks movement")
+	for difficulty in 3:
+		g.begin(true, difficulty != 0, difficulty == 2)
+		expect(g.foes.size() == 2 and g.story.doors.size() == 2 and not g.story.mansion.visible, "Original starting gate and two guards")
+		if difficulty == 2:
+			expect(g.mode == "run" and g.hard_mode and g.perfect_mode, "Perfect starts with cursor aim")
+			press_key(KEY_M)
+			expect(g.mode == "run" and g.map_looks == 0, "Perfect never opens a map")
+			expect(not g.knives.stall.visible and not g.pistol.stall.visible, "Perfect hides regular stalls")
+		else:
+			expect(g.mode == "map", "Other story modes retain their opening map")
+			g.resume_run()
+		g.hero.position = g.story.local(g.story.GATE - Vector2(0,1))
+		advance(.1, g.story.forward)
+		expect(g.story.gate_push == 0.0, "Guards lock the door")
+		for guard in g.foes.duplicate(): g.reward(guard)
+		advance(.8)
+		expect(g.story.gate_push == 0.0, "The door waits for a push")
+		advance(.4, g.story.forward)
+		expect(g.story.gate_push > .3 and not g.story.inside, "Both leaves move under pressure")
+		advance(1.2, g.story.forward)
+		expect(g.story.inside and g.story.gate_push == 1.0 and g.story_zoom_locked, "Pushing admits the player")
+	g.spawn_in = 9999.0
+	g.clean_foes()
+	travel(168.9, -120)
+	expect(not g.knives.stall.visible, "No early knife spawn")
+	travel(169.1, -120)
+	expect(g.knives.stall.visible and g.knives.stall.position.distance_to(g.hero.position) < 2.5, "Knives spawn beside a detour at 831 m")
+	g.coins = 30
+	g.hero.position = g.knives.stall.position
+	advance(.02)
+	expect(g.knives.count == 3 and g.coins == 0, "Knife stand purchases still work")
+	travel(170.1, -120)
+	expect(g.perfect.markers.size() == 1, "First flag at 170 m")
+	g.hero.position = g.perfect.markers[0].position
+	g.coins = 24
+	advance(.02)
+	expect(not g.perfect.checkpoint.is_finite(), "A checkpoint requires 25 coins")
+	g.coins = 50
+	advance(.1)
+	expect(g.coins == 25 and g.perfect.checkpoint.is_finite(), "Checkpoint charged once")
+	travel(344.9, 105)
+	expect(g.perfect.markers.size() == 1, "Second interval grows by five")
+	travel(345.1, 105)
+	g.hero.position = g.perfect.markers[1].position
+	advance(.02)
+	expect(g.coins == 0 and g.perfect.checkpoint == g.perfect.locations[1], "Latest flag replaces the return point")
+	travel(499.9, 220)
+	expect(not g.pistol.stall.visible, "No early pistol spawn")
+	travel(500.1, 220)
+	expect(g.pistol.stall.visible and g.pistol.stall.position.distance_to(g.hero.position) < 2.5, "Pistol appears at 500 m on an off-axis path")
+	for distance in [525.1,710.1,900.1]: travel(distance, 0)
+	expect(g.perfect.markers.size() == 5, "Five checkpoint milestones")
+	g.timer = g.story.TRAVEL_SECONDS + 1
+	for i in 3:
+		travel(940.0, 0)
+		g.maximum = 150
+		g.receive_damage(999)
+		expect(g.mode == "run" and g.power == 100 and g.maximum == 100, "Revival restores exactly 100/100")
+		expect(g.hero.position.distance_to(g.story.local(g.perfect.checkpoint)) < .01, "Return respects world shifts")
+		expect(g.foes.is_empty() and not g.story.king_released and g.knives.count == 3, "Return clears the encounter and keeps gear")
+	g.receive_damage(999)
+	expect(g.mode == "over", "Fourth death ends Perfect")
+	for lethal_fire in [false, true]:
+		g.begin(true, true, true)
+		g.clean_foes()
+		g.story.inside = true
+		g.story.guards_left = 0
+		g.story.gate_push = 1.0
+		g.timer = g.story.TRAVEL_SECONDS + 1
+		g.perfect.checkpoint = Vector2(0, 400)
+		travel(998.0, 0)
+		expect(g.story.king_released and g.foes.size() == 1 and not g.perfect.visible, "King closes checkpoint purchases")
+		var king_pos: Vector3 = g.story.king.body.position
+		for dir in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+			g.story.king.body.position = g.hero.position + g.story.world(Vector2(dir.x,-dir.y)) * 60.0
+			expect(g.hud.king_direction().dot(dir) > .999, "Compass tracks the offscreen king")
+		g.story.king.body.position = king_pos
+		g.power = 30
+		if lethal_fire:
+			g.story.fire.until_burst = .01
+			g.story.fire.tick(.02)
+		else:
+			var king = g.story.king
+			king.body.position = g.hero.position + g.story.forward * 2.8
+			king.aim = -g.story.forward
+			g.face(king.body,king.aim,1.)
+			king.delay = 0.
+			for tick in 225:
+				if g.mode == "run": g.king_turn(king, 1.0/120.0)
+		expect(g.mode == "over" and g.power == 0 and g.perfect.returns_left == 3, "Lethal king damage ends Perfect without a revival")
+		expect(not g.story.fire.visible and is_inf(g.story.fire.until_burst), "King fire stops on defeat")
+	practice()
+	expect(not g.perfect_mode and g.perfect.markers.is_empty(), "No checkpoint state leaks into Practice")
+	g.strike()
+	advance(.21)
+	expect(g.effects.tracks.size() == 1, "Swing creates one continuous highlight")
+	var samples: Array = g.effects.tracks[g.pistol.sword.get_instance_id()]
+	expect(samples.back().at.distance_to(g.sword_tip(g.pistol.sword)) < .001, "Highlight follows the sword tip")
+	advance(.4)
+	expect(g.effects.tracks.is_empty(), "Glint fades after the cut")
+
+func verify_fire_and_cloth():
+	g.begin(true, true)
+	g.resume_run()
+	g.clean_foes()
+	g.story.inside = true
+	g.story.guards_left = 0
+	g.story.gate_push = 1.0
+	g.timer = g.story.TRAVEL_SECONDS + 1.0
+	travel(998.0, 0)
+	var initial_zoom: float = g.zoom
+	for i in 24: click(MOUSE_BUTTON_WHEEL_DOWN)
+	expect(g.zoom == 76.0 and g.story.mansion.visible, "Manual panorama available at the final fight")
+	g.zoom = initial_zoom
+	var fire = g.story.fire
+	expect(fire.until_burst >= 5.0 and fire.until_burst <= 9.0, "King starts a 5–9 second fire cycle")
+	fire.tick(fire.until_burst - .45)
+	expect(fire.visible and g.power == 100, "Marked ground gives time to escape")
+	var mark: Vector3 = fire.position + g.story.origin()
+	g.hero.position += Vector3.RIGHT * 220.0
+	g.recenter_world()
+	fire.tick(.46)
+	expect(g.power == 100 and mark.distance_to(fire.position + g.story.origin()) < .001, "The eruption stays put when dodged across a world shift")
+	expect(fire.until_burst >= 4.98 and fire.until_burst <= 9.0, "The next burst is timed from ignition")
+	g.hero.position = fire.position
+	fire.tick(.01)
+	fire.tick(.1)
+	expect(g.power == 60, "Walking into fire takes 40 percent once")
+	fire.tick(2.0)
+	expect(not fire.visible, "Flames expire")
+	fire.tick(fire.until_burst - .35)
+	fire.tick(.36)
+	expect(g.power == 20, "A fresh fire can hit again")
+	g.story.defeated("king")
+	expect(not fire.visible and is_inf(fire.until_burst), "Victory clears the fire")
+	practice()
+	var grass: Vector3 = g.bushes.clumps[0]
+	var contact: Vector3 = g.bushes.brush_at(Vector3(grass.x,0,grass.z), .5)
+	expect(contact.y > .5, "A grass clump lifts the hem")
+	for i in 45: g.coat.update_motion(Vector3.FORWARD * 4.8, i / 120.0, 1.0 / 120.0, contact)
+	expect(g.coat.hem.y > .06 and g.coat.hem.z > .15, "Running through grass draws fabric up and back")
+	for i in 120: g.coat.update_motion(Vector3.ZERO, i / 120.0, 1.0 / 120.0)
+	expect(absf(g.coat.hem.y) < .005 and g.coat.hem.length() < .2, "Coat settles after leaving the grass")
+
 func verify_equipment():
-	g.begin()
+	practice()
 	g.spawn_in = 999.0
 	var front = g.add_foe(0, Vector3.RIGHT * 2.0)
 	var back = g.add_foe(2, Vector3.RIGHT * 4.0)
@@ -241,7 +498,7 @@ func capture(path: String):
 	get_viewport().get_texture().get_image().save_png(path)
 
 func bench() -> Dictionary:
-	g.begin()
+	practice()
 	g.spawn_in = 999.0
 	for i in 8: g.add_foe(i % 3, Vector3(cos(i * TAU / 8.0), 0, sin(i * TAU / 8.0)) * 3.5)
 	Engine.max_fps = 0
@@ -273,7 +530,7 @@ func run(host, args: PackedStringArray):
 	elif args.has("--arena-preview"):
 		g.set_physics_process(false)
 		await capture(path + "-title.png")
-		g.begin()
+		practice()
 		g.add_foe(1, Vector3(-2.25, 0, -1.75))
 		await capture(path + "-arena.png")
 		g.zoom = 2.95

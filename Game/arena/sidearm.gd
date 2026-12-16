@@ -25,6 +25,7 @@ var rounds: Array[Dictionary] = []
 
 func setup(host):
 	game = host
+	ammo_crate.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(stall)
 	var display: Node3D = game.street.pistol_model(stall)
 	display.position.y = 0.68
@@ -52,6 +53,9 @@ func reset():
 	cooldown = 0.0
 	stall.hide()
 	equip(false)
+	clear_flights()
+
+func clear_flights():
 	for round_data in rounds: round_data.view.queue_free()
 	rounds.clear()
 
@@ -59,8 +63,9 @@ func place_stall():
 	var spacing: float = 2.0 * game.GRID
 	var origin: Vector3 = Vector3(game.map_origin.x, 0, game.map_origin.y) * game.GRID
 	var route: Vector2 = PALACE_STALL_ROUTE if game.story_run else PRACTICE_STALL
-	stall.position = game.story.local(route)
-	stall.visible = not owned
+	if game.perfect_mode: route = game.perfect.pistol_route
+	stall.visible = not owned and route.is_finite()
+	if stall.visible: stall.position = game.story.local(route)
 	var relative: Vector3 = game.hero.position + origin - AMMO_OFFSET
 	ammo_crate.position = Vector3(roundf(relative.x / spacing) * spacing, 0, roundf(relative.z / (spacing * 1.5)) * spacing * 1.5) + AMMO_OFFSET - origin
 	ammo_crate.visible = owned and ammo == 0
@@ -78,6 +83,7 @@ func check_purchase():
 			else: game.message("10 rounds cost 6 coins")
 		at_ammo = on_ammo and ammo == 0
 		return
+	if not stall.visible: return
 	var near: bool = game.hero.position.distance_squared_to(stall.position) < 0.76
 	if near and game.coins >= PRICE:
 		game.coins -= PRICE
@@ -110,7 +116,7 @@ func fire(cursor := Vector2.INF):
 	game.facing = direction
 	game.face(game.hero, direction, 1.0)
 	cooldown = INTERVAL
-	var view: MeshInstance3D = game.street.part(self, "box", game.hero.position + Vector3.UP * 1.31, Vector3(0.069, 0.069, 0.42), Color("#ffe6a2"))
+	var view: MeshInstance3D = game.street.part(self, "box", game.hero.position + Vector3.UP * (1.31 + game.LEG_EXTENSION), Vector3(0.069, 0.069, 0.42), Color("#ffe6a2"))
 	view.rotation.y = atan2( - direction.x, - direction.z)
 	rounds.append({"view": view, "direction": direction, "remaining": RANGE})
 

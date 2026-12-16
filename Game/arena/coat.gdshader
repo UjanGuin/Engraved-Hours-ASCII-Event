@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform float clock = 0.;
-uniform vec2 drag = vec2(0.);
+uniform vec3 waist;
+uniform vec3 hem_offset;
+uniform float twist;
 uniform float fade = 0.;
 uniform int outfit = 0;
 void vertex(){
@@ -15,9 +17,19 @@ void vertex(){
 	}else if(outfit==3){
 		VERTEX.y+=hem*(.32-.14*cos((UV.x-.5)*5.36)+.08*cos(UV.x*50.265));
 	}
-	float wave=sin(UV.x*18.+clock*3.5-UV.y*4.);
-	VERTEX.xz+=hem*(drag+vec2(.055*wave,.048*cos(UV.x*14.+clock*2.6)));
-	VERTEX.y+=hem*(.09*wave+.36*length(drag));
+	float turn = twist * hem;
+	VERTEX.xz = mat2(vec2(cos(turn),-sin(turn)),vec2(sin(turn),cos(turn))) * VERTEX.xz;
+	vec2 outward = normalize(VERTEX.xz);
+	float billow = sin(UV.x*14. + clock*3.1 - UV.y*4.4)
+		+ .42*cos(UV.x*31. - clock*4.3 + UV.y*5.7);
+	vec3 drift = mix(waist * (2.*UV.y), hem_offset, smoothstep(.35,1.,UV.y));
+	float lift = max(0.,drift.y);
+	// Keep the leading folds clear of the legs as the back streams out.
+	float inward = min(0.,dot(drift.xz,outward));
+	drift.xz -= outward * inward * .84;
+	float flutter = (.023 + .053*length(hem_offset.xz)) * billow * hem;
+	VERTEX.xz += drift.xz + outward * (flutter + .26*lift);
+	VERTEX.y += lift*(1.+.32*sin(UV.x*13.)) + .41*dot(drift.xz,drift.xz) + flutter*.58;
 }
 void fragment(){
 	float fold=.5+.5*cos(UV.x*64.+UV.y*1.7);
