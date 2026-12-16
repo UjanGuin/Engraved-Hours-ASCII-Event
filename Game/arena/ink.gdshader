@@ -3,6 +3,7 @@ render_mode unshaded;
 uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
 uniform vec2 canvas_size = vec2(1440.,900.);
 uniform float cell = 9.;
+uniform bool reunion = false;
 float lum(vec3 c){return dot(c,vec3(.31,.56,.13));}
 float glyph(float index, vec2 cell_uv, float level, float inset, vec2 lift){
 	float x=clamp(cell_uv.x,inset,1.-inset);
@@ -47,4 +48,9 @@ void fragment(){
 	float mark=mix(tone_mark,edge_mark,edge_mix);
 	vec3 ink=min(vec3(1.),pow(max(c,vec3(0.)),vec3(.84))*1.60+.045);
 	COLOR=vec4(vec3(.006,.008,.011)+c*.025+ink*mark*smoothstep(.01,.10,value),1.);
+	// Keep small facial features legible between the letters during the reunion.
+	if (reunion) {
+		vec3 detail = texture(TEXTURE, UV).rgb;
+		COLOR.rgb += detail * (.22 * smoothstep(.08, .38, lum(detail)));
+	}
 }

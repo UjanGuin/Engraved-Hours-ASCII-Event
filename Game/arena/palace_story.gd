@@ -9,10 +9,12 @@ const ROUTE_DISTANCE := TRAVEL_SECONDS * 4.8 + 86.0 * (19.0 - 4.8) * .21
 const DOOR := Vector2(0, ROUTE_DISTANCE + APPROACH_DISTANCE)
 const MANSION := DOOR + Vector2(0, 4.9)
 const Palace = preload("res://arena/mansion.gd")
+const Lini = preload("res://arena/lini.gd")
 const KNIFE_STALL_ROUTE := Vector2(-1.0, 300.0)
 const GATE_HALF := 3.5
 const WALL_STEP := 4.0
 const BOSS_RANGE := 4.1
+const KING_PURSUIT_LIMIT := 40.0
 const BOSS_ARC := 1.9
 const KING_STRIDE := 1.3
 const SHAKE_DISTANCE := 19.0
@@ -42,7 +44,7 @@ var king_stride_distance := 0.0
 var quake_strength := 0.0
 var quake_elapsed := 0.0
 var quake_duration := 0.0
-var lini: Node3D
+var lini: Lini
 var danger: MeshInstance3D
 var caption := ""
 var caption_left := 0.0
@@ -124,6 +126,7 @@ func wall_depth(x: float) -> float:
 	return GATE.y - .10 * spread - 5.0 * (sqrt(1.0 + pow(spread / 45.0, 2)) - 1.0)
 
 func reset(active: bool):
+	game.engraving.set_shader_parameter("reunion", false)
 	fire.stop()
 	visible = active
 	guards_left = 2
@@ -209,6 +212,19 @@ func mansion_blocked(at: Vector2, radius: float) -> bool:
 	for wall in mansion_walls:
 		if wall.grow(radius).has_point(at): return true
 	return false
+
+func king_waypoint(from: Vector3, target: Vector3, radius: float) -> Vector3:
+	var front := MANSION.y - Palace.FRONT
+	var a := route(from + origin())
+	var b := route(target + origin())
+	var inside_foyer := a.y > front - radius
+	var target_in_foyer := b.y > front - radius
+	if inside_foyer == target_in_foyer: return target
+	# Approach the foyer through the opening so the king clears its jambs.
+	var entrance_depth := front - radius - .45
+	if not inside_foyer and absf(a.x) < Palace.ENTRY - radius - .2: return target
+	if inside_foyer and absf(b.x) < Palace.ENTRY - radius - .2: return target
+	return local(Vector2(0., entrance_depth))
 
 func tick(dt: float, movement := Vector3.ZERO):
 	advance_caption(dt)
@@ -296,14 +312,18 @@ func defeated(role: String):
 		game.reveal()
 		game.clear_shield()
 		game.mode = "ending"
+		game.engraving.set_shader_parameter("reunion", true)
 		game.pistol.equip(false)
 		game.Cut.reset(game.hero)
 		ending_time = 0.0
 		lines.clear()
 		caption_left = 0.0
 		start_lines(["The demon king is gone.", "Lini! You're safe.", "Lini: Let's go home."])
-		lini = game.street.girl_person(Color("#956b78"))
+		lini = Lini.new(game.street, game.run_rng.randf() < .5)
+		game.street.add_child(lini)
 		lini.position = local(MANSION + Vector2(0, .85))
+		game.face(lini, -forward, 1.)
+		lini.reset_physics_interpolation()
 		reunion = local(DOOR - Vector2(0, 5.0))
 		var hero_route := route(game.hero.position + origin())
 		if game.hero.position.distance_to(reunion) > 11.0 or hero_route.y > DOOR.y:
@@ -327,6 +347,10 @@ func tick_ending(dt: float):
 
 func walk_to(actor: Node3D, target: Vector3, dt: float):
 	var delta := target - actor.position
+	var before := actor.position
 	actor.position = actor.position.move_toward(target, dt * 3.5)
 	game.face(actor, delta, dt)
+	if actor == lini:
+		lini.animate_walk(before.distance_to(actor.position), ending_time, dt)
+		return
 	game.pose(actor, sin(ending_time * 9.) * .75 if delta.length_squared() > .02 else 0., 0., 0., 0.)

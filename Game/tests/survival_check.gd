@@ -36,6 +36,7 @@ func verify():
 	verify_title_angles()
 	verify_frame_pacing()
 	verify_footwork()
+	verify_recovery_and_pursuit()
 	verify_win_counter()
 	verify_enemy_swings()
 	verify_story()
@@ -205,6 +206,53 @@ func verify_footwork():
 	advance(.6, Vector3.FORWARD)
 	expect(g.walk_vector.length() < .01, "A blocked player stops stepping")
 
+func verify_recovery_and_pursuit():
+	practice()
+	g.spawn_in = 9999.
+	g.power = 50.
+	advance(1.)
+	expect(is_equal_approx(g.power, 56.), "Standing restores six power per second")
+	g.power = 50.
+	advance(1., Vector3.FORWARD)
+	expect(is_equal_approx(g.power, 54.8), "Running restores power more slowly")
+	g.begin(true, true, true)
+	g.clean_foes()
+	g.story.inside = true
+	g.story.guards_left = 0
+	g.story.gate_push = 1.
+	g.timer = g.story.TRAVEL_SECONDS + 1.
+	travel(998., 0.)
+	var king = g.story.king
+	g.hit_foe(king, 200., Vector3.ZERO)
+	g.hero.position = g.story.local(g.story.DOOR - Vector2(0., 39.))
+	var before: float = king.body.position.distance_to(g.hero.position)
+	advance(2.)
+	expect(is_equal_approx(king.power, 420.), "King waits three seconds after being hit before healing")
+	expect(king.body.position.distance_to(g.hero.position) < before - 2., "King pursues past the former mansion leash")
+	advance(2.)
+	expect(is_equal_approx(king.power, 420. + 620. * .055), "King recovers the same percentage per second as soldiers")
+	g.hero.position = g.story.local(g.story.DOOR - Vector2(0., 44.))
+	before = king.body.position.distance_to(g.hero.position)
+	advance(2.)
+	expect(king.body.position.distance_to(g.hero.position) > before + 1., "King turns back when the player goes beyond 40 meters")
+	var health: float = king.power
+	for i in 60: g.king_turn(king, 1. / 120.)
+	expect(is_equal_approx(king.power, health + king.maximum * .066 * .5), "King heals 20 percent faster on the walk back")
+	g.hero.position = g.story.local(g.story.DOOR - Vector2(0., 39.))
+	health = king.power
+	for i in 60: g.king_turn(king, 1. / 120.)
+	expect(is_equal_approx(king.power, health + king.maximum * .055 * .5), "Resuming pursuit ends the healing bonus")
+	g.hero.position = g.story.local(g.story.DOOR - Vector2(0., 44.))
+	for i in 600: g.king_turn(king, 1. / 120.)
+	king.power = 400.
+	for i in 120: g.king_turn(king, 1. / 120.)
+	expect(is_equal_approx(king.power, 400. + king.maximum * .055), "King heals normally once back at the castle")
+	king.body.position = g.story.local(g.story.MANSION + Vector2(6., -5.8))
+	g.hero.position = g.story.local(g.story.MANSION + Vector2(0., 1.))
+	before = king.body.position.distance_to(g.hero.position)
+	for i in 960: g.king_turn(king, 1. / 120.)
+	expect(king.body.position.distance_to(g.hero.position) < before * .4, "King enters the foyer through its opening")
+
 func verify_win_counter():
 	var initial: int = g.wins
 	practice()
@@ -224,7 +272,12 @@ func verify_win_counter():
 		travel(998., 0.)
 		g.reward(g.story.king)
 		expect(g.wins == initial + difficulty + 1 and g.mode == "ending", "King defeat records the win immediately")
-		g.story.tick_ending(10.6)
+		var rescued = g.story.lini
+		var outfit: bool = rescued.blossom
+		var start: Vector3 = rescued.position
+		for frame in 840: g.story.tick_ending(1. / 120.)
+		expect(g.story.lini == rescued and rescued.blossom == outfit and rescued.position.distance_to(start) > 10., "Lini keeps her chosen look throughout the walk home")
+		g.story.tick_ending(3.6)
 		g.finish_run(true)
 		expect(g.wins == initial + difficulty + 1 and g.mode == "over", "Ending cannot double-count a victory")
 	var path := "user://test-stats-%d.cfg" % OS.get_process_id()

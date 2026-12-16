@@ -382,9 +382,12 @@ func add_mode_choices(parent: Control, name: String, with_story: bool):
 	var simple := ui.button(row, "Simple", begin.bind(with_story, false))
 	shape_mode_button(simple, 19, 3)
 	if with_story:
-		var perfect_button := ui.button(row, "Perfect", begin.bind(true, true, true))
+		var perfect_button := ui.button(row, "Perfect", begin.bind(true, true, true), true)
+		var bold_font := ui.mono.duplicate() as SystemFont
+		bold_font.font_weight = 700
+		perfect_button.add_theme_font_override("font", bold_font)
 		shape_mode_button(perfect_button, 3, 3)
-	var hard := ui.button(row, "Hard", begin.bind(with_story, true), with_story)
+	var hard := ui.button(row, "Hard", begin.bind(with_story, true))
 	shape_mode_button(hard, 3, 19)
 
 func shape_mode_button(button: Button, left_radius: int, right_radius: int):
@@ -1005,8 +1008,7 @@ func enemy_turn(f, dt: float):
 	if f.cut_time > 0.:
 		enemy_cut(f,dt)
 		return
-	f.quiet = maxf(0.0, f.quiet - dt)
-	if f.quiet <= 0.0: f.power = minf(f.maximum, f.power + f.maximum * 0.055 * dt)
+	f.recover(dt)
 	f.delay -= dt
 	if f.windup:
 		wind_up(f,dt)
@@ -1032,16 +1034,21 @@ func king_turn(f, dt: float):
 		enemy_cut(f,dt)
 		return
 	if f.windup:
+		f.recover(dt)
 		wind_up(f,dt)
 		return
-	var doorstep := story.local(Story.DOOR - Vector2(0, 3.0))
-	if hero.position.distance_to(doorstep) > 26.0:
-		footwork(f, doorstep - f.body.position, 2., 2.18, dt)
-		return
-	var delta: Vector3 = hero.position - f.body.position
-	var ready: bool = not hidden_now and f.delay <= 0. and delta.length() < 3.25
-	var pace := 0. if hidden_now or ready or f.delay >= 1.48 else 2.18
-	footwork(f, Vector3.ZERO if hidden_now else delta, 2.45, pace, dt)
+	var target := last_seen if hidden_now else hero.position
+	var doorstep := story.local(Story.DOOR - Vector2(0., 3.))
+	var returning := story_run and hero.position.distance_squared_to(doorstep) > Story.KING_PURSUIT_LIMIT ** 2
+	if returning: target = doorstep
+	var waypoint := story.king_waypoint(f.body.position, target, BODY_RADIUS * float(f.body.scale.x) + .44) if story_run else target
+	var delta: Vector3 = waypoint - f.body.position
+	var direct := waypoint.is_equal_approx(target)
+	var ready: bool = direct and not returning and not hidden_now and f.delay <= 0. and delta.length() < 3.25
+	var pace := 0. if ready or f.delay > 1.0 else 2.18
+	footwork(f, delta, 2.45 if direct else .05, pace, dt)
+	var walking_home: bool = returning and f.velocity.dot(delta) > 0.
+	f.recover(dt, 1.2 if walking_home else 1.0)
 	if ready and f.velocity.length_squared() < .04 and -f.body.basis.z.normalized().dot(delta.normalized()) > .995:
 		f.velocity = Vector3.ZERO
 		f.aim = -f.body.basis.z.normalized()
@@ -1215,7 +1222,9 @@ func tick_run(dir: Vector3, dt: float):
 		spawn_wave()
 		spawn_in = maxf(2.15, 5.0 - kills * 0.055)
 	rest = maxf(0.0, rest - dt)
-	if rest <= 0.0: power = minf(maximum, power + 6.0 * dt)
+	if rest <= 0.0:
+		var recovery_rate := lerpf(6.0, 4.8, ground_speed / 4.8)
+		power = minf(maximum, power + recovery_rate * dt)
 	for f in foes:
 		enemy_turn(f, dt)
 		if mode != "run": return

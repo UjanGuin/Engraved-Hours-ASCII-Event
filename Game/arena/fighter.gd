@@ -22,6 +22,11 @@ var tier:= 0
 var role := ""
 var aim := Vector3.FORWARD
 
+func recover(dt: float, rate_multiplier := 1.0):
+	var recovery_time := maxf(0., dt - quiet)
+	quiet = maxf(0., quiet - dt)
+	power = minf(maximum, power + maximum * .055 * rate_multiplier * recovery_time)
+
 func push(impulse: Vector3):
 	# The impulse is remaining displacement. Heavy fighters give less ground.
 	recoil += impulse.slide(Vector3.UP) / (body.scale.x * body.scale.x)

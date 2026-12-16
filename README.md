@@ -11,7 +11,7 @@ Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which 
 
 Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk over a flag with **25 coins** to save your position. Before the final fight you can revive three times at the latest flag you bought. Each revival resets power to **100/100** and keeps your score, coins and gear. Once the Demon King appears, a fatal hit from his blade or fire ends the run even if you have revivals left.
 
-The title screen shows **Wins** beside Quit. Defeating the Demon King on any difficulty adds one win immediately. Wins are saved locally, alongside your separate Practice best score. Earlier versions did not track victories.
+The title screen shows **Wins** beside Quit. Defeating the Demon King on any difficulty adds one win immediately. Wins are saved locally, alongside your separate Practice best score. Each rescue gives Lini an equal chance of appearing in an ivory robe with a butterfly clip or a navy vest with a pleated skirt.
 
 Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare four outfits from the same angle. Your choice carries into both modes and does not change your strength.
 
@@ -51,6 +51,8 @@ The sword needs time to wind up and travel. A moving opponent can escape its pat
 When two blades meet during overlapping swings, they clash and both attacks stop dealing damage.
 
 The compass below your score points toward the Demon King while his health bar is visible, even when he moves off screen. Scroll out during the fight to see the entire mansion. He marks the ground beneath you every 5–9 seconds. Move clear of the glowing circle before it erupts. Each patch can take 40% of your maximum power once.
+
+After three seconds without taking damage, you recover 6 power per second standing still or 4.8 at full speed. The King heals like other soldiers, recovering 5.5% of his maximum health per second after a three-second break from damage. When you move beyond 40 m from the mansion entrance, he turns back and heals 20% faster while walking home.
 
 ![A sword cut making contact with an attacker in the ASCII arena](docs/contact.jpg)
 
