@@ -82,6 +82,7 @@ var wins := 0
 var walk_vector := Vector2.ZERO
 var run_rng:= RandomNumberGenerator.new()
 var in_test:= false
+var play_counter := preload("res://arena/play_counter.gd").new()
 var story := Story.new()
 var story_run := false
 var story_zoom_locked := false
@@ -117,6 +118,7 @@ func _ready():
 	get_window().close_requested.connect(get_tree().quit)
 	resize_world()
 	add_child(audio)
+	add_child(play_counter)
 	add_child(ui)
 	add_child(hud)
 	hud.game = self
@@ -260,7 +262,6 @@ func title_screen():
 	ui.anchored(stack, ui.layer, 0, 0.5, 0, 0.5, 64, -230, 550, 250)
 	stack.add_child(ui.text("Engraved Hours", 80, ui.PALE, ui.serif))
 	stack.add_child(ui.text("Simple auto-aims. Hard and Perfect use the cursor.\nPerfect has checkpoints and no map.", 18, ui.MUTE, ui.normal, true))
-	stack.add_child(ui.text("Move the cursor over the swordsman to turn him. Use < > to change outfits.", 16, ui.GOLD, ui.normal, true))
 	var buttons:= ui.vbox(stack, 8)
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_mode_choices(buttons, "Face the Truth", true)
@@ -275,6 +276,7 @@ func title_screen():
 	var victories := ui.text("Wins: %d" % wins, 20, ui.GOLD, ui.mono)
 	victories.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	footer.add_child(victories)
+	stack.add_child(ui.text("Play sessions and first plays are counted automatically via Supabase.", 14, ui.MUTE, ui.normal, true))
 	camera_view(1.0, true)
 	create_outfit_controls()
 	hud.queue_redraw()
@@ -1241,7 +1243,9 @@ func tick_run(dir: Vector3, dt: float):
 	knives.check_purchase()
 
 func _physics_process(dt):
-	if mode == "run": tick_run(move_input(), dt)
+	if mode == "run":
+		if not in_test and not play_counter.attempted: play_counter.record()
+		tick_run(move_input(), dt)
 	elif mode == "reviving": perfect.tick_revival(dt)
 	elif mode == "ending": story.tick_ending(dt)
 	if mode in ["run", "ending"]: camera_view(dt)

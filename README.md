@@ -29,7 +29,13 @@ Run the installer, then open **Engraved Hours** from Start and choose **Play**. 
 
 Setup detects the monitor's current resolution, active refresh rate, and highest supported refresh rate at that resolution. The launcher’s **Display settings** lets you lower the frame-rate limit and render resolution. VSync follows the refresh rate selected in Windows. Actual frame rate depends on the hardware.
 
-The launcher checks GitHub Releases when it opens. When a newer release is available, it shows the notes and asks before downloading. It verifies the installer against the current publisher’s signing key, exits, and then updates. The game can also be launched offline.
+The launcher checks GitHub Releases when it opens. Installed copies from 4.5.8 onward automatically download and install newer versions after verifying the publisher signature and release version. The launcher defers installation while the game is running. Older launchers still ask before upgrading. Portable copies ask before switching to an installed app. Offline play works without an update check succeeding.
+
+### Play counts
+
+Starting with 4.5.8, the first playable frame of a run sends one automatic request per game launch to Supabase. The request body contains only a yes/no flag for the first reported session on this local game profile. A local marker remembers a successful first report across updates. No account, hardware ID, player name, score or location is sent by the game. Like any network request, the connection exposes an IP address to the hosting provider, which may retain request logs.
+
+The game database stores daily UTC totals for first plays and sessions. A new profile or cleared game data can count again, shared profiles count together, and offline sessions can be missed. The public reporting endpoint can receive fabricated events, so these figures are estimates. Opening the menu, restarting a run or reviving does not add a session. GitHub counts installer and ZIP downloads separately, including updates and repeat downloads.
 
 The Windows builds use a self-signed publisher certificate. Windows may display an unknown-publisher or SmartScreen prompt. The portable package includes the public certificate. Verify downloaded files against `release/SHA256SUMS.txt`.
 

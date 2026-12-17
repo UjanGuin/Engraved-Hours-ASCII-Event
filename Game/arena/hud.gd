@@ -3,6 +3,7 @@ var game
 var mono:= SystemFont.new()
 var serif:= SystemFont.new()
 var light := ColorRect.new()
+const Revival = preload("res://arena/perfect_run.gd")
 const WHITE = Color("#ebe8df")
 const MUTED = Color("#9b9d9b")
 const GOLD = Color("#ebbc77")
@@ -32,9 +33,13 @@ func _process(_dt: float):
 		light.material.set_shader_parameter("fade", smoothstep(run.RETURN_AT, run.RESUME_AT, now))
 
 func revival_caption(t: float) -> String:
-	if t >= .14 and t < 1.52: return "You Died!"
-	if t >= 1.66 and t < 4.12: return "I haven't gave up yet! I can do it!"
+	if t >= Revival.DEATH_AT and t < Revival.DEATH_AT + Revival.CAPTION_DURATION: return "You Died!"
+	if t >= Revival.ENCOURAGEMENT_AT and t < Revival.LIGHT_AT: return "I haven't gave up yet! I can do it!"
 	return ""
+
+func revival_alpha(t: float) -> float:
+	var age := t - (Revival.DEATH_AT if t < Revival.ENCOURAGEMENT_AT else Revival.ENCOURAGEMENT_AT)
+	return smoothstep(0., Revival.CAPTION_FADE, minf(age, Revival.CAPTION_DURATION - age))
 
 func draw_revival():
 	var t: float = game.perfect.revival_time
@@ -42,7 +47,7 @@ func draw_revival():
 	var center := size * .5
 	var unit := minf(size.x / 1440., size.y / 900.)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(.024, .018, .023, .96 * smoothstep(0., .55, t)))
-	var opacity := smoothstep(.14, .60, t) * (1. - smoothstep(3.55, 4.12, t))
+	var opacity := smoothstep(0., Revival.CAPTION_FADE, minf(t - Revival.DEATH_AT, Revival.LIGHT_AT - t))
 	var gold := Color(GOLD, opacity * .83)
 	# Keep the hourglass in place while the two captions fade in turn.
 	for i in 64:
@@ -58,8 +63,8 @@ func draw_revival():
 		draw_polyline(PackedVector2Array([seal, seal + y - axis * 9., seal + y + axis * 9., seal]), gold, 2. * unit, true)
 	var caption := revival_caption(t)
 	if caption.is_empty(): return
-	var first := t < 1.52
-	var alpha := opacity * (1. - smoothstep(1.15, 1.52, t) if first else smoothstep(1.66, 2.08, t))
+	var first := t < Revival.ENCOURAGEMENT_AT
+	var alpha := revival_alpha(t)
 	var tint := Color(.94, .54, .44, alpha) if first else Color(WHITE, alpha)
 	var baseline := center.y + (20. if first else 0.) * unit
 	draw_string(serif, Vector2(0., baseline), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, roundi((114. if first else 58.) * unit), tint)

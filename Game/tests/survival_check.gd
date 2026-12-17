@@ -33,6 +33,7 @@ func practice():
 	if g.mode == "map": g.resume_run()
 
 func verify():
+	verify_play_counts()
 	verify_title_angles()
 	verify_frame_pacing()
 	verify_footwork()
@@ -41,6 +42,7 @@ func verify():
 	verify_enemy_swings()
 	verify_story()
 	verify_fire_and_cloth()
+	expect(not g.play_counter.attempted, "Test runs do not send play counts")
 	practice()
 	g.spawn_in=500.
 	g.dash(Vector3.RIGHT)
@@ -478,8 +480,16 @@ func verify_story():
 	expect(g.pistol.stall.visible and g.pistol.stall.position.distance_to(g.hero.position) < 2.5, "Pistol appears at 500 m on an off-axis path")
 	for distance in [525.1,710.1,900.1]: travel(distance, 0)
 	expect(g.perfect.markers.size() == 5, "Five checkpoint milestones")
-	expect(g.hud.revival_caption(.9) == "You Died!" and g.hud.revival_caption(1.6).is_empty(), "The death title clears before the next line")
-	expect(g.hud.revival_caption(2.5).ends_with("I can do it!") and g.hud.revival_caption(4.2).is_empty(), "The encouragement appears alone and clears for the light")
+	var second: float = g.perfect.ENCOURAGEMENT_AT
+	for start in [g.perfect.DEATH_AT, second]:
+		var visible_time := 0.0
+		for frame in roundi(g.perfect.CAPTION_DURATION * 120):
+			var t: float = start + (frame + .5) / 120.
+			if g.hud.revival_alpha(t) >= .99999 and not g.hud.revival_caption(t).is_empty():
+				visible_time += 1. / 120.
+		expect(is_equal_approx(visible_time, 6.), "Each revival caption stays fully visible for six seconds")
+	expect(g.hud.revival_caption(.9) == "You Died!" and g.hud.revival_caption(second - .07).is_empty(), "The death title clears before the next line")
+	expect(g.hud.revival_caption(second + .9).ends_with("I can do it!") and g.hud.revival_caption(g.perfect.LIGHT_AT).is_empty(), "The encouragement appears alone and clears for the light")
 	g.timer = g.story.TRAVEL_SECONDS + 1
 	for i in 3:
 		travel(940.0, 0)
@@ -665,6 +675,17 @@ func capture(path: String):
 	for i in 4: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
+
+func verify_play_counts():
+	var counter = g.play_counter
+	var path := "user://test-count-%d" % OS.get_process_id()
+	expect(counter.payload(true) == '{"first_play":true}' and counter.payload(false) == '{"first_play":false}', "The report contains one boolean only")
+	counter.remember_success(HTTPRequest.RESULT_TIMEOUT, 0, path)
+	counter.remember_success(HTTPRequest.RESULT_SUCCESS, 401, path)
+	expect(not FileAccess.file_exists(path), "Network and HTTP errors do not claim a first play")
+	counter.remember_success(HTTPRequest.RESULT_SUCCESS, 204, path)
+	expect(FileAccess.file_exists(path), "A successful report persists the local flag")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 func bench() -> Dictionary:
 	practice()

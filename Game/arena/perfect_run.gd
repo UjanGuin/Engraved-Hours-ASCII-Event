@@ -5,9 +5,14 @@ const PRICE := 25
 const MAX_RETURNS := 3
 const KNIFE_DISTANCE := 831
 const PISTOL_DISTANCE := 500
-const LIGHT_AT := 3.65
-const RETURN_AT := 4.8
-const RESUME_AT := 5.85
+const CAPTION_FADE := .4
+const CAPTION_HOLD := 6.0
+const CAPTION_DURATION := CAPTION_HOLD + 2.0 * CAPTION_FADE
+const DEATH_AT := .14
+const ENCOURAGEMENT_AT := DEATH_AT + CAPTION_DURATION + .14
+const LIGHT_AT := ENCOURAGEMENT_AT + CAPTION_DURATION
+const RETURN_AT := LIGHT_AT + 1.15
+const RESUME_AT := RETURN_AT + 1.05
 var revival_time := 0.0
 
 var game

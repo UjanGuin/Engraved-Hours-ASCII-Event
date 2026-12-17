@@ -76,6 +76,7 @@ namespace EngravedHours {
             ButtonAt("Play",0,226,414,Play,true);
             ButtonAt("Display settings",0,282,201,delegate{Settings();});
             ButtonAt("Release notes",211,282,203,delegate{Notes();});
+            LabelAt("Installed copies update automatically. Supabase counts play sessions and first plays when you start a run.",337,56,10,Color.Silver);
         }
         void Play(object sender,EventArgs e) {
             if(downloading)return;
@@ -209,13 +210,16 @@ namespace EngravedHours {
             }
             rtf.Append("\\par}");return rtf.ToString();
         }
-        static string PlainNotes(string markdown) {
-            string text=(markdown??"").Replace("\r","");
-            text=Regex.Replace(text,@"^#{1,6}\s*","",RegexOptions.Multiline);
-            text=Regex.Replace(text,@"^\s*[-*+]\s+","• ",RegexOptions.Multiline);
-            text=Regex.Replace(text,@"\[([^\]]+)\]\([^)]+\)","$1");
-            text=Regex.Replace(text,@"\*\*|__|~~|\*|_|\x60","");
-            return text.Trim();
+        bool GameRunning() {
+            foreach(var process in Process.GetProcessesByName("EngravedHours")) {
+                using(process) {
+                    try {
+                        if(String.Equals(process.MainModule.FileName,Path.Combine(root,"EngravedHours.exe"),StringComparison.OrdinalIgnoreCase))return true;
+                    } catch(InvalidOperationException) { continue; }
+                    catch(System.ComponentModel.Win32Exception) { return true; }
+                }
+            }
+            return false;
         }
 
         static string PsQuote(string value){return "'"+(value??"").Replace("'","''")+"'";}
@@ -224,7 +228,7 @@ namespace EngravedHours {
             string target=root.TrimEnd('\\');
             string script="$parentId="+parentId+"; $launcher=Get-Process -Id $parentId -ErrorAction SilentlyContinue; if($launcher){$launcher.WaitForExit()}"+
                 "; $installer="+PsQuote(installer)+"; $target="+PsQuote(target)+
-                "; $arguments='/SILENT /NORESTART /FORCECLOSEAPPLICATIONS /LAUNCHERUPDATE=1 /DIR=' + [char]34 + $target + [char]34"+
+                "; $arguments='/SILENT /NORESTART /NOCLOSEAPPLICATIONS /LAUNCHERUPDATE=1 /DIR=' + [char]34 + $target + [char]34"+
                 "; Add-Type -AssemblyName System.Windows.Forms; try{$setup=Start-Process -FilePath $installer -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $installer) -PassThru -Wait; if($setup.ExitCode -ne 0){[System.Windows.Forms.MessageBox]::Show('Installer exited with code '+$setup.ExitCode,'Engraved Hours',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error)} else {Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath (Split-Path -Parent $installer) -Force -Recurse -ErrorAction SilentlyContinue}} catch {[System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'Engraved Hours update failed',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error)}";
             string encoded=Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
             var runner=new ProcessStartInfo {
@@ -244,11 +248,19 @@ namespace EngravedHours {
                 if(!Version.TryParse(release.tag_name.TrimStart('v'),out next))throw new InvalidDataException("Unrecognized release version.");
                 if(next<=Program.InstalledVersion){status.Text="Up to date · "+release.tag_name;return;}
                 Notes();status.Text="Update available · "+release.tag_name;
-                if(MessageBox.Show(this,"Download and install "+release.tag_name+"?\n\n"+PlainNotes(release.body),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+                // A portable ZIP must not silently register an installed application.
+                if(!File.Exists(Path.Combine(root,"unins000.exe")) &&
+                    MessageBox.Show(this,"Install "+release.tag_name+" as a Windows app in this folder?",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+                if(GameRunning()){status.Text="Update deferred until the game is closed.";return;}
                 SetDownloading(true);
+                status.Text="Downloading update · "+release.tag_name;
                 var progress=new Progress<int>(n=>{if(!IsDisposed)status.Text="Downloading update · "+n+"%";});
                 var installer=await Updates.Download(release,progress,lifetime.Token);
                 if(IsDisposed)return;
+                Version package;
+                if(!Version.TryParse(FileVersionInfo.GetVersionInfo(installer).ProductVersion,out package)||package!=next)
+                    throw new InvalidDataException("The installer version does not match the release.");
+                if(GameRunning()){status.Text="Update deferred until the game is closed.";return;}
                 status.Text="Installing update…";
                 StartInstallerAfterExit(installer);
                 Close();
