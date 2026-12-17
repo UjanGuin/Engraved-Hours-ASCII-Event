@@ -56,9 +56,26 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 | Zoom | Mouse wheel |
 | Pause | Esc |
 
-The sword needs time to wind up and travel. A moving opponent can escape its path. A successful cut briefly checks the swing, pushes the opponent back, and leaves a small red drop at the contact point. The coat hem follows changes in speed and direction.
+The swordsman chooses one of eight cuts based on where he faces when you click. Click behind him for a turning sweep, or to the side for a rising cut. In Simple mode, clicking a nearby soldier takes priority over the nearest target. The swing commits to that line, so a moving opponent can dodge.
+
+Aim high or low with the sword or pistol. Head and neck hits deal full damage, chest hits deal 85%, abdomen hits 70%, arms 60% and legs 50%, rounded to the nearest point. A precise click at the center of the throat can defeat a soldier in one hit only if the weapon connects there. This requires a direct click and never works against the Demon King or a soldier with more maximum power than you. Shields still block attacks.
 
 When two blades meet during overlapping swings, they clash and both attacks stop dealing damage.
+
+### Soldiers
+
+In both modes, the Shadow Scout and Hunter can outrun you. You can move and dash freely while they chase you, and regular waves keep coming. In Face the Truth you must defeat at least one of each and finish any active pursuit before the Demon King comes out.
+
+These six soldiers share the existing waves with the original three ranks. Up to five soldiers can be active at once.
+
+| Soldier | Power | How to fight |
+|---|---:|---|
+| Shadow Scout | 36 | Watch for the camouflaged flanker to reappear behind you. |
+| Twin Blade | 72 | Dodge or clash twice, once for each sword. |
+| Iron Guard | 140 | Flank the shield or attack during the guard's swing. |
+| Hunter | 85 | Change direction to throw off the interception. |
+| Fallen Knight | 200 | Sidestep the dash, then time a clash against the heavy sword. |
+| Healer | 55 | Take the healer down before it restores nearby soldiers. |
 
 The compass below your score points toward the Demon King while his health bar is visible, even when he moves off screen. Scroll out during the fight to see the entire mansion. He marks the ground beneath you every 5–9 seconds. Move clear of the glowing circle before it erupts. Each patch can take 40% of your maximum power once.
 

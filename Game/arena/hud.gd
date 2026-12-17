@@ -1,4 +1,5 @@
 extends Control
+const Fighter = preload("res://arena/fighter.gd")
 var game
 var mono:= SystemFont.new()
 var serif:= SystemFont.new()
@@ -140,12 +141,35 @@ func _draw():
 		words(Vector2(41, 147), "%s  %ds  ·  %d hits  ·  %d stored" % [name, ceili(game.shield_left), game.shield, game.stored_shields], 18, Color("#a4dcf8") if game.hard_mode else MINT)
 	elif game.stored_shields > 0:
 		words(Vector2(41, 147), "SHIELDS  %d stored  ·  Right-click" % game.stored_shields, 18, MINT)
+	var plates: Array[Rect2] = [Rect2(18,15,292,177), Rect2(x - 26,15,270,170)]
+	if game.story_run:
+		plates.append(Rect2(size.x*.5-190., 20., 380., 60.))
 	for f in game.foes:
 		if f.role == "king" or (f.role == "guard" and not game.story.guards_awake): continue
+		if f.cloak > .6: continue
 		var p: Vector2 = game.screen_pos(f.body.position + Vector3.UP * (2.63 * f.body.scale.y))
-		if Rect2(40, 130, size.x - 80, size.y - 230).has_point(p):
-			words(p + Vector2(-20, -6), str(ceili(f.power)), 15, RED if f.windup else MUTED)
-			bar(p + Vector2(-19, 0), 38, f.power / f.maximum, RED if f.windup else Color("#997060"), 3.0)
+		if Rect2(20, 18, size.x - 40, size.y - 118).has_point(p):
+			var danger: bool = f.windup or f.dash_prep > 0.
+			var tint := RED if danger else (MINT if f.healing > 0. else (GOLD if f.fast() else MUTED))
+			var label := ("+" if f.healing > 0. else "") + str(ceili(f.power))
+			if f.kind >= Fighter.SCOUT:
+				label = Fighter.NAMES[f.kind] + "  " + label
+				if f.dash_prep > 0.: label += " !"
+			var width := mono.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			var half := maxf(width*.5 + 6., 24.)
+			var plate := Rect2(clampf(p.x-half, 4., size.x-half*2.-4.), maxf(p.y-24., 4.), half*2., 30.)
+			for attempt in 7:
+				var previous := plate.position.y
+				for other in plates:
+					if plate.intersects(other): plate.position.y = other.end.y + 2.
+				if plate.position.y == previous: break
+			plates.append(plate)
+			var anchor := plate.position + Vector2(half,24.)
+			if anchor.distance_to(p) > 40.:
+				draw_line(p, Vector2(anchor.x, plate.position.y), Color(tint,.45), 1.)
+			draw_rect(plate,Color("#070a0cb0"))
+			words(anchor - Vector2(width*.5, 6), label, 15, tint)
+			bar(anchor + Vector2(-19, 0), 38, f.power / f.maximum, tint, 3.0)
 		else:
 			var center:= size * 0.5
 			var dir: Vector2 = (p - center).normalized()

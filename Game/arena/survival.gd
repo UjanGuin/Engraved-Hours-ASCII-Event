@@ -6,8 +6,7 @@ const Story = preload("res://arena/palace_story.gd")
 const RunMap = preload("res://arena/run_map.gd")
 const Knives = preload("res://arena/throwing_knives.gd")
 const FrostShield = preload("res://arena/frost_shield.gd")
-const VITALS = [24, 48, 96]
-const TINT = [Color("#bc6959"), Color("#cf8557"), Color("#dfb174")]
+var encounters := preload("res://arena/encounters.gd").new()
 const PITCH = Vector3(7.8, 6.7, 15.5)
 const GRID = 13.0
 const PALACE_PANORAMA := 101.0
@@ -20,7 +19,7 @@ var pistol:= preload("res://arena/sidearm.gd").new()
 var knives := Knives.new()
 var frost_shield := FrostShield.new()
 var foes: Array = []
-var reserve: Array = [[], [], []]
+var reserve: Array = []
 var shops: Array[Node3D] = []
 var cells: Array[Vector2i] = []
 var exhausted: Dictionary = {}
@@ -52,6 +51,9 @@ var timer:= 0.0
 var spawn_in:= 1.0
 var wave:= 0
 const Cut=preload("res://arena/sword_cut.gd")
+var cut := Cut.new()
+const StrikeAim = preload("res://arena/strike_aim.gd")
+var sword_aim := StrikeAim.new()
 var swing:= 0.0
 var cut_landed:=false
 var hit_pause:=0.
@@ -209,8 +211,9 @@ func setup_cast():
 	street.add_child(perfect)
 	perfect.setup(self)
 	# Build the first wave of each rank before play, away from the frame budget.
-	for rank_id in TINT.size():
-		for i in 3:
+	for rank_id in Fighter.HEALTH.size():
+		reserve.append([])
+		for i in (3 if rank_id < Fighter.SCOUT else 1):
 			var model := soldier_model(rank_id)
 			model.hide()
 			reserve[rank_id].append(model)
@@ -405,12 +408,16 @@ func shape_mode_button(button: Button, left_radius: int, right_radius: int):
 			button.add_theme_stylebox_override(state, style)
 
 func retire_foe(f):
-	if f.role == "king" or reserve[f.tier].size() >= 8:
+	encounters.release(f)
+	f.set_cloak(0.)
+	if f.role == "king" or reserve[f.kind].size() >= 5:
 		f.body.queue_free()
 		return
 	f.body.hide()
 	effects.tracks.erase(f.body.get_node("Body/SwordArm/Sword").get_instance_id())
-	reserve[f.tier].append(f.body)
+	if f.kind == Fighter.TWIN:
+		effects.tracks.erase(f.body.get_node("Body/OffArm/Sword").get_instance_id())
+	reserve[f.kind].append(f.body)
 
 func clean_foes():
 	for f in foes: retire_foe(f)
@@ -445,8 +452,11 @@ func begin(with_story := false, with_hard := false, with_perfect := false):
 	cooldown_left = 0.0
 	rest = 0
 	wave = 0
+	encounters.reset()
 	timer = 0.0
 	spawn_in = 0.7
+	cut = Cut.new()
+	sword_aim = StrikeAim.new()
 	swing = 0.0
 	hit_pause = 0.0
 	zoom = 5.75
@@ -542,14 +552,46 @@ func lock_story_zoom():
 	story_zoom_locked = true
 	zoom = camera.size
 
-func soldier_model(tier: int) -> Node3D:
-	var actor:= street.person(TINT[tier], tier == 2, true)
+func soldier_model(kind: int) -> Node3D:
+	var tier: int = Fighter.RANK[kind]
+	var tint := Color(Fighter.TINT[kind])
+	var actor := street.person(tint, kind == Fighter.HEAVY, true)
+	var body := actor.get_node("Body")
 	if tier > 0:
-		street.part(actor.get_node("Body"), "box", Vector3(0, 1.52, - 0.26), Vector3(0.44, 0.45, 0.05), TINT[tier].lightened(0.22))
+		street.part(body, "box", Vector3(0, 1.52, - 0.26), Vector3(0.44, 0.45, 0.05), tint.lightened(0.22))
+	match kind:
+		Fighter.SCOUT:
+			street.part(body, "flare", Vector3(0,2.15,.04), Vector3(.68,.55,.61), tint.darkened(.32))
+			street.part(body, "box", Vector3(0,2.01,-.28), Vector3(.35,.04,.05), Color("#e6c2ff"))
+			street.part(body, "flare", Vector3(0,1.18,.29), Vector3(1.,1.5,.22), tint)
+		Fighter.TWIN:
+			street.equip_sword(body.get_node("OffArm"))
+			street.part(body, "cylinder", Vector3(0,2.13,0), Vector3(.61,.12,.61), Color("#e7a95f"))
+		Fighter.IRON:
+			var arm := body.get_node("OffArm")
+			street.part(arm, "box", Vector3(.13,-.4,-.44), Vector3(.86,1.25,.13), tint.darkened(.36))
+			for side in [-1,1]:
+				street.part(arm, "box", Vector3(.13+.4*side,-.4,-.52), Vector3(.055,1.25,.05), Color("#b7d7e6"))
+			street.part(arm, "square", Vector3(.13,-.4,-.55), Vector3(.44,.13,.58), street.BRASS, Vector3(PI*.5,0,0))
+		Fighter.HUNTER:
+			street.part(body, "flare", Vector3(0,1.77,0), Vector3(1.1,.32,.72), Color("#d79a56"))
+			street.part(body, "box", Vector3(-.21,2.36,.08), Vector3(.11,.64,.15), Color("#ffd48d"), Vector3(.48,0,.25))
+		Fighter.KNIGHT:
+			street.part(body, "cylinder", Vector3(0,2.11,0), Vector3(.61,.58,.6), street.SLATE)
+			street.part(body, "box", Vector3(0,2.05,-.3), Vector3(.46,.06,.04), Color("#f7925e"))
+			for side in [-1,1]:
+				street.part(body, "cone", Vector3(side*.32,2.43,0), Vector3(.22,.54,.2), street.BRASS, Vector3(0,0,-side*.42))
+				street.part(body, "flare", Vector3(side*.46,1.78,0), Vector3(.5,.36,.54), street.STONE)
+		Fighter.HEALER:
+			street.part(body, "cylinder", Vector3(0,2.28,0), Vector3(.79,.075,.79), Color("#89e2bd"))
+			for side in [-1,1]:
+				for angle in [0., PI*.5]:
+					street.part(body, "box", Vector3(0,1.52,side*.31), Vector3(.11,.44,.06), Color("#d4ffe1"),Vector3(0,0,angle))
 	return actor
 
-func add_foe(tier: int, p: Vector3, scale_override := 0.0):
-	var actor: Node3D = soldier_model(tier) if reserve[tier].is_empty() else reserve[tier].pop_back()
+func add_foe(kind: int, p: Vector3, scale_override := 0.0):
+	var tier: int = Fighter.RANK[kind]
+	var actor: Node3D = soldier_model(kind) if reserve[kind].is_empty() else reserve[kind].pop_back()
 	actor.rotation = Vector3.ZERO
 	actor.scale = Vector3.ONE * (scale_override if scale_override > 0.0 else [0.79, 0.94, 1.12][tier])
 	Cut.reset(actor)
@@ -560,7 +602,8 @@ func add_foe(tier: int, p: Vector3, scale_override := 0.0):
 		p += outward * 2.3
 	actor.position = p
 	actor.show()
-	var f:= Fighter.new(actor, tier, VITALS[tier])
+	var f:= Fighter.new(actor, kind)
+	if f.fast(): encounters.pursuer = f
 	f.delay = run_rng.randf_range(0.7, 1.2)
 	f.step = run_rng.randf() * TAU
 	f.gait_phase = f.step
@@ -604,21 +647,7 @@ func move_fighter(actor: Node3D, motion: Vector3):
 		motion = (motion * (1.0 - first)).slide(normal)
 
 func spawn_wave():
-	var budget:= clampi(1 + int(kills / 4) + int(timer / 65.0), 1, 9)
-	if power < maximum * 0.36: budget = maxi(1, budget - 2)
-	var angle:= run_rng.randf() * TAU
-	for i in 3:
-		if budget <= 0 or foes.size() >= 8: break
-		var tier:= 0
-		if wave % 2 == 1:
-			tier = 2 if budget >= 4 else (1 if budget >= 2 else 0)
-		elif budget >= 5: tier = 1
-		var cost: int = 1 << tier
-		var a: float = angle + i * 0.74
-		var spawn := offscreen_enemy_spawn(Vector3(cos(a), 0, sin(a)))
-		add_foe(tier, spawn)
-		budget -= cost
-	wave += 1
+	encounters.wave(self)
 
 func offscreen_enemy_spawn(direction: Vector3) -> Vector3:
 	var ray := direction
@@ -627,7 +656,7 @@ func offscreen_enemy_spawn(direction: Vector3) -> Vector3:
 	ray = ray.normalized()
 	var viewport := Vector2(surface.size)
 	var margin := minf(110.0, minf(viewport.x, viewport.y) * 0.12)
-	var safe_area := Rect2(Vector2.ONE * margin, viewport - Vector2.ONE * margin * 2.0)
+	var safe_area := Rect2(-Vector2.ONE * margin, viewport + Vector2.ONE * margin * 2.0)
 	var start_radius := maxf(camera.size * 1.8, 14.0)
 	var step := maxf(camera.size * 0.45, 3.0)
 	for direction_try in 16:
@@ -636,7 +665,10 @@ func offscreen_enemy_spawn(direction: Vector3) -> Vector3:
 			if story_run: candidate = story.limit_motion(hero.position, candidate, 1.1)
 			var check_at := candidate + Vector3.UP * 1.45
 			var screen_at := camera.unproject_position(check_at)
-			if camera.is_position_behind(check_at) or not safe_area.has_point(screen_at): return candidate
+			if camera.is_position_behind(check_at) or not safe_area.has_point(screen_at):
+				if not story_run or not story.inside or story.route(candidate + story.origin()).y > Story.GATE.y + 1.2:
+					return candidate
+				break
 			candidate += ray * step
 		ray = ray.rotated(Vector3.UP, TAU / 16.0)
 	return hero.position + ray * (start_radius + step * 28.0)
@@ -645,6 +677,7 @@ func nearest_foe():
 	var nearest = null
 	var distance:= INF
 	for f in foes:
+		if f.cloak > .6: continue
 		var d:= hero.position.distance_squared_to(f.body.position)
 		if d < distance:
 			nearest = f
@@ -655,11 +688,13 @@ func strike(cursor := Vector2.INF):
 	if mode != "run" or swing > 0.0: return
 	reveal()
 	last_seen = hero.position
-	swing=Cut.DURATION
-	cut_landed=false
-	hit_pause=0.
-	facing = attack_direction(3.0, cursor)
-	face(hero, facing, 1.0)
+	sword_aim = StrikeAim.new()
+	sword_aim.pick(self,cursor,3.)
+	var direction := sword_aim.direction(hero.position) if sword_aim.target else attack_direction(3.,cursor)
+	cut.begin(hero,direction,sword_aim.point)
+	swing = cut.duration
+	cut_landed = false
+	hit_pause = 0.
 
 func advance_cut(dt:float):
 	if swing<=0.: return
@@ -671,21 +706,25 @@ func advance_cut(dt:float):
 	hit_pause-=paused
 	var remaining:=dt-paused
 	# Restore the actual start of this arc after the walk cycle posed the arm.
-	Cut.apply_pose(hero, 1.0 - swing / Cut.DURATION)
+	cut.apply_pose(hero, 1.0 - swing / cut.duration)
 	# Substeps keep the fast-moving tip from jumping over a thin target.
 	while remaining>.000001 and swing>0.:
 		var step:=minf(remaining,1./240.)
+		# Sample the exact mid-cut as well as the regular collision substeps.
+		var to_contact := swing - cut.duration*.515
+		if to_contact > .000001: step = minf(step,to_contact)
 		swing=maxf(0.,swing-step)
-		var phase:=1.-swing/Cut.DURATION
+		var phase:=1.-swing/cut.duration
 		var blade: Node3D = pistol.sword
 		var previous_tip := sword_tip(blade)
-		Cut.apply_pose(hero,phase)
+		cut.apply_pose(hero,phase)
+		facing = -hero.basis.z
 		var current_tip := sword_tip(blade)
 		if phase>=Cut.CUT_START and phase<=Cut.CUT_END:
 			effects.streak(blade, previous_tip, current_tip, step, remaining - step)
 		if not cut_landed and phase >= .10 and phase <= Cut.CUT_END and try_clash(): return
 		if not cut_landed and phase>=Cut.CUT_START and phase<=Cut.CUT_END:
-			cut_landed=blade_contact()
+			cut_landed=blade_contact(phase)
 			if cut_landed:
 				hit_pause=.033
 				return
@@ -698,12 +737,12 @@ func sword_tip(blade: Node3D) -> Vector3:
 
 func try_clash(only_foe = null) -> bool:
 	if swing <= 0.0 or cut_landed or pistol.equipped or hidden_now: return false
-	var phase := 1.0 - swing / Cut.DURATION
+	var phase := 1.0 - swing / cut.duration
 	for foe in foes:
 		if only_foe != null and foe != only_foe: continue
 		if foe.cut_time <= 0.0 or foe.landed: continue
 		var other_phase: float = foe.cut_phase()
-		if absf((phase-.49)*Cut.DURATION - (other_phase-.35)*foe.cut_duration()) > .13: continue
+		if absf((phase-.49)*cut.duration - (other_phase-.35)*foe.cut_duration()) > .13: continue
 		if hero.position.distance_squared_to(foe.body.position) > pow(2.3 + foe.body.scale.x, 2): continue
 		var spark: Variant = blade_intersection(foe, phase, other_phase)
 		if spark == null: continue
@@ -720,7 +759,7 @@ func try_clash(only_foe = null) -> bool:
 	return false
 
 func blade_intersection(foe, phase: float, other_phase: float) -> Variant:
-	var enemy_blade: Node3D = foe.body.get_node("Body/SwordArm/Sword")
+	var enemy_blade: Node3D = foe.weapon()
 	var target: Vector3 = foe.body.position
 	var toward := hero.position.direction_to(target)
 	var reach: float = 1.35 + .85 * foe.body.scale.x
@@ -728,10 +767,10 @@ func blade_intersection(foe, phase: float, other_phase: float) -> Variant:
 	var spark: Variant = null
 	# Check a few poses ahead so the blade contact takes precedence over a body hit.
 	for glimpse in [0.0, .018, .036, .054, .072]:
-		var a: float = phase + glimpse / Cut.DURATION
+		var a: float = phase + glimpse / cut.duration
 		var b: float = other_phase + glimpse / foe.cut_duration()
 		if a < Cut.CUT_START or b < Cut.ENEMY_START or a > Cut.CUT_END or b > Cut.ENEMY_END: continue
-		Cut.apply_pose(hero, a)
+		cut.apply_pose(hero, a)
 		Cut.enemy_pose(foe,b)
 		var hero_base := pistol.sword.to_global(Vector3.UP * .20)
 		var hero_tip := pistol.sword.to_global(Vector3.UP * 1.83)
@@ -747,7 +786,7 @@ func blade_intersection(foe, phase: float, other_phase: float) -> Variant:
 		if opposed and (blade_threatens(hero_base, hero_tip, target, foe.body.scale.y) or blade_threatens(enemy_base, enemy_tip, hero.position, 1.0)):
 			spark = hero.position.lerp(target, .52) + Vector3.UP * 1.37
 			break
-	Cut.apply_pose(hero, phase)
+	cut.apply_pose(hero, phase)
 	Cut.enemy_pose(foe,other_phase)
 	return spark
 
@@ -756,7 +795,7 @@ func blade_threatens(base: Vector3, tip: Vector3, foot: Vector3, scale_y: float)
 	var radius := .38 * scale_y + .075
 	return contact[0].distance_squared_to(contact[1]) <= radius * radius
 
-func blade_contact()->bool:
+func blade_contact(phase: float)->bool:
 	var blade:Node3D=pistol.sword
 	var base:=blade.to_global(Vector3.UP*.20)
 	var tip:=blade.to_global(Vector3.UP*1.83)
@@ -764,32 +803,49 @@ func blade_contact()->bool:
 	var nearest:=INF
 	var hit_spot:=Vector3.ZERO
 	for f in foes:
-		var foot:Vector3=f.body.position
-		var scale_y:float=f.body.scale.y
-		var contact:=Geometry3D.get_closest_points_between_segments(base,tip,foot+Vector3.UP*.50*scale_y,foot+Vector3.UP*1.90*scale_y)
-		var radius:=.38*scale_y+.075
-		if contact[0].distance_squared_to(contact[1])>radius*radius: continue
-		var along:=base.distance_squared_to(contact[0])
+		var body: Node3D = f.body.get_node("Body")
+		var scale_y: float = f.body.scale.y
+		var spot := Vector3.INF
+		if f == sword_aim.target:
+			var marked := body.to_global(sword_aim.local)
+			var closest := Geometry3D.get_closest_point_to_segment(marked,base,tip)
+			if closest.distance_to(marked) <= .054*scale_y: spot = closest
+			elif phase < .48499: continue
+		if not spot.is_finite():
+			var contact := Geometry3D.get_closest_points_between_segments(base,tip,body.to_global(Vector3.UP*.18),body.to_global(Vector3.UP*2.09))
+			var radius := StrikeAim.width(body.to_local(contact[1]).y)*scale_y + .045
+			if contact[0].distance_squared_to(contact[1]) > radius*radius: continue
+			spot = contact[0]
+		var along:=base.distance_squared_to(spot)
 		if along<nearest:
 			nearest=along
 			first=f
-			hit_spot=contact[0]
+			hit_spot=spot
 	if first==null: return false
 	var push:=hero.position.direction_to(first.body.position)
-	effects.mark(hit_spot,push)
-	hit_foe(first,sword_damage(),push*.26)
+	var damage := sword_aim.damage(first,hit_spot,sword_damage(),maximum)
+	if hit_foe(first,damage,push*.26): effects.mark(hit_spot,push)
 	return true
 
 func sword_damage() -> float:
 	return 18.0 + minf(12.0, (maximum - 100) * 0.24)
 
-func hit_foe(f, damage: float, knockback: Vector3):
+func hit_foe(f, damage: float, knockback: Vector3) -> bool:
+	if f.blocks(knockback):
+		effects.clash(f.body.position + Vector3.UP * 1.4 - f.body.basis.z * .53)
+		audio.play("parry", .83)
+		message("Iron Guard  ·  Flank or strike while he swings", 1.35)
+		return false
+	f.set_cloak(0.)
+	f.flank_left = 0.
+	f.dash_prep = 0.
 	f.power -= damage
 	f.hurt = 0.2
 	f.quiet = 3.0
 	f.push(knockback)
 	audio.play("strike", 1.25)
 	if f.power <= 0: reward(f)
+	return true
 
 func reward(f):
 	var value: int = f.maximum
@@ -798,6 +854,7 @@ func reward(f):
 	kills += 1
 	maximum = 100 + mini(60, int((kills - perfect.kills_at_return) / 4) * 5)
 	message("+%d score     +%d coins" % [value, int(value / 12)])
+	encounters.defeated(f)
 	retire_foe(f)
 	foes.erase(f)
 	if story_run: story.defeated(f.role)
@@ -842,6 +899,8 @@ func stealth(dir: Vector3, dt: float):
 			if f.role == "king": continue
 			if f.windup: Cut.reset(f.body)
 			f.windup = false
+			if f.cut_time <= 0.: f.follow_up = false
+			f.dash_prep = 0.
 			f.delay = maxf(0.7, f.delay)
 
 func activate_shield(cursor := Vector2.INF):
@@ -894,6 +953,12 @@ func receive_damage(value: float, from_king := false, source: Variant = null):
 
 func wind_up(f, dt: float):
 	var phase: float = -clampf(f.delay / f.windup_duration(),0.,1.)
+	if f.fast() and not hidden_now:
+		# Stay on the runner's heels, then commit the direction of the cut.
+		var to_player: Vector3 = hero.position - f.body.position
+		if phase < -.22: f.turn_toward(to_player, dt)
+		if to_player.dot(-f.body.basis.z.normalized()) > 1.12:
+			move_fighter(f.body, -f.body.basis.z.normalized() * minf(to_player.length() - 1.1, 5.25 * dt))
 	Cut.enemy_pose(f,phase)
 	if f.role != "king" and phase < -.42:
 		f.turn_toward(hero.position - f.body.position,dt)
@@ -909,7 +974,7 @@ func wind_up(f, dt: float):
 
 func enemy_cut(f, dt: float):
 	var king: bool = f.role == "king"
-	var blade: Node3D = f.body.get_node("Body/SwordArm/Sword")
+	var blade: Node3D = f.weapon()
 	var pause := minf(dt,f.impact_pause)
 	f.impact_pause -= pause
 	var remaining := dt - pause
@@ -941,7 +1006,7 @@ func enemy_cut(f, dt: float):
 		if king: story.danger.hide()
 		f.impact_pause = .05 if king else .024
 		if not shield_covers(f.body.position): effects.mark(contact[0],delta.normalized())
-		receive_damage(maximum*.76 if king else [9,16,26][f.tier],king,f.body.position)
+		receive_damage(maximum*.76 if king else Fighter.DAMAGE[f.kind],king,f.body.position)
 		return
 	if f.cut_time <= 0.:
 		f.lean = 0.
@@ -949,6 +1014,14 @@ func enemy_cut(f, dt: float):
 		f.gait_vector = Vector2.ZERO
 		Cut.reset(f.body)
 		pose(f.body,0.,0.,0.,0.)
+		if f.kind == Fighter.TWIN:
+			f.follow_up = not f.follow_up and not hidden_now and f.hurt <= 0.
+			if f.follow_up:
+				f.windup = true
+				f.delay = f.windup_duration()
+				f.windup_step = 0.
+				f.windup_side = 0.
+				audio.play("ready", 1.3)
 
 func approach_direction(f, direction: Vector3) -> Vector3:
 	# Give a nearby fighter ahead room before the solid body collision.
@@ -970,6 +1043,7 @@ func approach_direction(f, direction: Vector3) -> Vector3:
 func footwork(f, delta: Vector3, gap: float, pace: float, dt: float):
 	var king: bool = f.role == "king"
 	var accel: float = 5.8 if king else [15., 12., 9.][f.tier]
+	if f.fast(): accel = 32.
 	var heading := delta.normalized()
 	f.turn_toward(heading, dt)
 	var forward: Vector3 = -f.body.basis.z.normalized()
@@ -988,6 +1062,7 @@ func footwork(f, delta: Vector3, gap: float, pace: float, dt: float):
 	var distance := travel.length()
 	if king: story.king_step(distance, hero.position.distance_to(f.body.position))
 	var step_length: float = Story.KING_STRIDE if king else .96 * f.body.scale.x
+	if f.fast(): step_length = 1.26
 	f.gait_phase += PI * distance / step_length
 	var lateral: float = f.velocity.dot(f.body.basis.x.normalized())
 	var local_pace := Vector2(lateral, f.velocity.dot(forward)) / (2.18 if king else 2.72)
@@ -1014,6 +1089,8 @@ func enemy_turn(f, dt: float):
 		king_turn(f, dt)
 		return
 	if f.role == "guard" and not story.guards_awake: return
+	f.special_wait = maxf(0., f.special_wait - dt)
+	f.healing = maxf(0., f.healing - dt)
 	react_to_impact(f, dt)
 	if f.cut_time > 0.:
 		enemy_cut(f,dt)
@@ -1027,10 +1104,23 @@ func enemy_turn(f, dt: float):
 	if hidden_now:
 		var a: float = f.step + timer * .32
 		target = last_seen + Vector3(cos(a), 0, sin(a)) * (3.5 + f.tier)
+	else:
+		if f.kind == Fighter.KNIGHT and f.hurt <= 0. and encounters.knight_dash(self, f, dt): return
+		if f.kind == Fighter.HEALER and f.special_wait <= 0. and f.hurt <= 0.: encounters.heal(self, f)
+		target = encounters.target(self, f, dt)
+		if story_run and f.fast() and story.mansion.visible:
+			target = story.king_waypoint(f.body.position, target, BODY_RADIUS * f.body.scale.x + .44)
 	var delta: Vector3 = target - f.body.position
-	var ready: bool = not hidden_now and f.delay <= 0. and f.hurt <= 0. and delta.length() < 1.85
-	var pace: float = 1.1 if hidden_now else [2.72, 2.42, 1.98][f.tier]
-	footwork(f, delta, 1.35, 0. if ready or f.hurt > 0. else pace, dt)
+	var ready: bool = (not hidden_now and f.flank_left <= 0. and f.delay <= 0. and f.hurt <= 0.
+		and hero.position.distance_to(f.body.position) < 1.85 and encounters.available_attack(self, f))
+	var pace: float = 1.1 if hidden_now else Fighter.PACE[f.kind]
+	var gap := 1.35
+	if f.fast() and not hidden_now: gap = .1 if f.flank_left > 0. else 1.1
+	if ready and f.fast():
+		delta = hero.position - f.body.position
+		# A running slash does not require the pursuer to come to a full stop.
+		f.velocity = Vector3.ZERO
+	footwork(f, delta, gap, 0. if ready or f.hurt > 0. else pace, dt)
 	if ready and f.velocity.length_squared() < .04 and -f.body.basis.z.normalized().dot(delta.normalized()) > .96:
 		f.velocity = Vector3.ZERO
 		f.windup = true
@@ -1185,6 +1275,7 @@ func tick_run(dir: Vector3, dt: float):
 	if burst>0.: move_fighter(hero,dash_direction*19.*burst)
 	move_fighter(hero,dir*4.8*(dt-burst))
 	var speed:Vector3=(hero.position-before)/maxf(dt,.00001)
+	encounters.movement = encounters.movement.lerp(speed.limit_length(4.8), 1. - exp(-12. * dt))
 	for key in exhausted.keys():
 		if exhausted[key] <= timer:
 			exhausted.erase(key)
@@ -1192,7 +1283,10 @@ func tick_run(dir: Vector3, dt: float):
 	if swing <= 0.0:
 		if hard_mode:
 			facing = aim_direction()
-			face(hero, facing, 1.0)
+			# Aim stays exact. Let the feet catch up to fast cursor flicks so
+			# a click can start from the stance the player actually sees.
+			if pistol.equipped: face(hero, facing, 1.)
+			else: hero.rotation.y = rotate_toward(hero.rotation.y,atan2(-facing.x,-facing.z),dt*12.)
 		elif Input.is_physical_key_pressed(KEY_W) and not Input.is_physical_key_pressed(KEY_S):
 			if story_run and not story.inside and story.guards_left == 0:
 				facing = story.forward
@@ -1208,10 +1302,11 @@ func tick_run(dir: Vector3, dt: float):
 	var movement := Vector2(local_speed.x, -local_speed.z).limit_length(4.8) / 4.8
 	walk_vector = walk_vector.move_toward(movement, dt * 12.)
 	stealth(dir, dt)
-	update_shield_view()
 	var step := sin(stride) * walk_vector
+	cut.step = step
 	pose(hero, step.y, 0., 0., 0., step.x)
 	advance_cut(dt)
+	update_shield_view()
 	if mode != "run": return
 	var brush := bushes.brush_at(hero.position, timer)
 	coat.update_motion(speed, timer, dt, brush)
@@ -1223,14 +1318,16 @@ func tick_run(dir: Vector3, dt: float):
 	if mode != "run": return
 	if perfect_mode and story.inside and not story.king_released:
 		perfect.tick(story.route(hero.position + story.origin()))
-	if not story_run or (story.inside and not story.king_released): spawn_in -= dt
-	if spawn_in <= 0.0:
+	var waves_allowed := not story_run or (story.inside and not story.king_released)
+	if waves_allowed: spawn_in -= dt
+	if waves_allowed and spawn_in <= 0.0:
 		for i in range(foes.size() - 1, -1, -1):
-			if foes[i].role.is_empty() and foes[i].body.position.distance_squared_to(hero.position) > 324.0:
+			if foes[i].fast() or not foes[i].role.is_empty(): continue
+			if foes[i].body.position.distance_squared_to(hero.position) > 324.0:
 				retire_foe(foes[i])
 				foes.remove_at(i)
 		spawn_wave()
-		spawn_in = maxf(2.15, 5.0 - kills * 0.055)
+		spawn_in = maxf(3.4, 5.0 - kills * 0.045)
 	rest = maxf(0.0, rest - dt)
 	if rest <= 0.0:
 		var recovery_rate := lerpf(6.0, 4.8, ground_speed / 4.8)

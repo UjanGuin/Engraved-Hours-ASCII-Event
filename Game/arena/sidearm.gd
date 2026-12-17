@@ -1,4 +1,5 @@
 extends Node3D
+const StrikeAim = preload("res://arena/strike_aim.gd")
 
 const PRICE:= 25
 const SPEED:= 15.0
@@ -22,6 +23,8 @@ var held: Node3D
 var sword: Node3D
 var arm: Node3D
 var rounds: Array[Dictionary] = []
+var elevation := 0.
+var grip_rotation := Quaternion(Vector3.RIGHT,-1.18)
 
 func setup(host):
 	game = host
@@ -52,6 +55,8 @@ func reset():
 	ammo_crate.hide()
 	at_stall = false
 	cooldown = 0.0
+	elevation = 0.
+	grip_rotation = Quaternion(Vector3.RIGHT,-1.18)
 	stall.hide()
 	equip(false)
 	clear_flights()
@@ -113,13 +118,23 @@ func fire(cursor := Vector2.INF):
 	if ammo == 0: ammo_crate.show()
 	game.reveal()
 	game.last_seen = game.hero.position
-	var direction: Vector3 = game.attack_direction(INF, cursor)
-	game.facing = direction
-	game.face(game.hero, direction, 1.0)
+	var aim := StrikeAim.new()
+	aim.pick(game,cursor,RANGE)
+	var heading: Vector3 = aim.direction(game.hero.position) if aim.target else game.attack_direction(INF,cursor)
+	game.facing = heading
+	game.face(game.hero, heading, 1.0)
 	cooldown = INTERVAL
-	var view: MeshInstance3D = game.street.part(self, "box", game.hero.position + Vector3.UP * (1.31 + game.LEG_EXTENSION), Vector3(0.069, 0.069, 0.42), Color("#ffe6a2"))
-	view.rotation.y = atan2( - direction.x, - direction.z)
-	rounds.append({"view": view, "direction": direction, "remaining": RANGE})
+	var pitch_target: Vector3 = aim.point if aim.target else game.hero.position + heading*RANGE + Vector3.UP*1.68
+	elevation = clampf(arm.global_position.direction_to(pitch_target).y,-.85,.85)
+	arm.rotation = Vector3(1.18 + elevation,0.,0.)
+	var breech := held.global_position + Vector3.UP*.13
+	var direction := breech.direction_to(pitch_target)
+	held.global_basis = Basis.looking_at(direction,Vector3.UP)
+	grip_rotation = held.quaternion
+	var muzzle := breech + direction*.29
+	var view: MeshInstance3D = game.street.part(self,"box",muzzle,Vector3(.069,.069,.42),Color("#ffe6a2"))
+	view.basis = held.global_basis
+	rounds.append({"view":view, "direction":direction, "remaining":RANGE, "aim":aim})
 
 func rebase(offset: Vector3):
 	for round_data in rounds: round_data.view.position -= offset
@@ -127,32 +142,40 @@ func rebase(offset: Vector3):
 func tick(dt: float):
 	cooldown = maxf(0.0, cooldown - dt)
 	if equipped:
-		arm.rotation = Vector3(1.18, 0, 0)
-		held.rotation.x = -1.18
-	for i in range(rounds.size() - 1, -1, -1):
-		var shot:= rounds[i]
-		var position_on_floor: Vector3 = shot.view.position
-		position_on_floor.y = 0.0
-		var distance:= minf(SPEED * dt, shot.remaining)
-		var first:= INF
+		if cooldown < INTERVAL-.14:
+			elevation = move_toward(elevation,0.,dt*6.)
+			grip_rotation = grip_rotation.slerp(Quaternion(Vector3.RIGHT,-1.18),1.-exp(-24.*dt))
+		arm.rotation = Vector3(1.18 + elevation,0.,0.)
+		held.quaternion = grip_rotation
+	for i in range(rounds.size()-1,-1,-1):
+		var shot := rounds[i]
+		var start: Vector3 = shot.view.position
+		var ray: Vector3 = shot.direction
+		var flat := ray.slide(Vector3.UP).normalized()
+		var distance := minf(SPEED*dt,shot.remaining)
+		var first := INF
 		var target = null
+		var impact := Vector3.ZERO
+		# Sweep each round to the soldier's vertical plane. Test the actual
+		# crossing against the moving body, never a stored click position.
 		for f in game.foes:
-			var offset: Vector3 = f.body.position - position_on_floor
-			var along: float = offset.dot(shot.direction)
-			var radius: float = game.BODY_RADIUS * f.body.scale.x + 0.035
-			var chord_sq:= radius * radius - (offset.length_squared() - along * along)
-			if chord_sq < 0.0: continue
-			var half_chord:= sqrt(chord_sq)
-			if along + half_chord < 0.0: continue
-			var entry:= maxf(0.0, along - half_chord)
-			if entry <= distance and entry < first:
-				first = entry
-				target = f
+			var body: Node3D = f.body.get_node("Body")
+			var plane := body.to_global(shot.aim.local) if f == shot.aim.target else body.global_position
+			var along := flat.dot(plane-start)/maxf(.001,ray.dot(flat))
+			if along < 0. or along > distance or along >= first: continue
+			var hit := start + ray*along
+			var local := body.to_local(hit)
+			if local.y < 0. or local.y > 2.34: continue
+			if local.slide(Vector3.UP).length() > StrikeAim.width(local.y)+.035: continue
+			first = along
+			target = f
+			impact = hit
 		if target != null:
-			game.hit_foe(target, game.sword_damage() + 4.0, shot.direction * 0.1)
+			var damage: float = shot.aim.damage(target,impact,game.sword_damage()+4.,game.maximum)
+			if game.hit_foe(target,damage,flat*.1): game.effects.mark(impact,flat)
 		else:
-			shot.view.position += shot.direction * distance
+			shot.view.position += ray*distance
 			shot.remaining -= distance
-			if shot.remaining > 1e-05: continue
+			if shot.remaining > .00001 and shot.view.position.y > 0.: continue
 		shot.view.queue_free()
 		rounds.remove_at(i)

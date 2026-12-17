@@ -1,4 +1,5 @@
 extends Node
+const F = preload("res://arena/fighter.gd")
 var g
 var failures: Array = []
 var count:= 0
@@ -37,9 +38,13 @@ func verify():
 	verify_title_angles()
 	verify_frame_pacing()
 	verify_footwork()
+	verify_specialists()
+	verify_pursuits()
 	verify_recovery_and_pursuit()
 	verify_win_counter()
 	verify_enemy_swings()
+	verify_sword_styles()
+	verify_aimed_damage()
 	verify_story()
 	verify_fire_and_cloth()
 	expect(not g.play_counter.attempted, "Test runs do not send play counts")
@@ -174,6 +179,207 @@ func verify():
 	practice()
 	expect(g.score == 0 and g.coins == 0 and g.power == 100 and not g.hidden_now, "Restart clears run state")
 
+func verify_sword_styles():
+	practice()
+	var blade: Node3D = g.pistol.sword
+	var seen := {}
+	for index in 8:
+		g.clean_foes()
+		g.hero.rotation.y = 0.
+		var dir := Vector3.FORWARD.rotated(Vector3.UP,-index*PI/4.)
+		var f = g.add_foe(F.MEDIUM,dir*1.55)
+		var where: Vector3 = f.body.get_node("Body").to_global(Vector3.UP*1.49)
+		g.strike(g.screen_pos(where))
+		seen[g.cut.style] = true
+		expect(g.hero.basis.z.is_equal_approx(Vector3.BACK) and f.power == 48., "Style %d loads without snapping or damage" % index)
+		var tip: Vector3 = g.sword_tip(blade)
+		var rotation := blade.global_basis.get_rotation_quaternion()
+		var continuous := true
+		for frame in 180:
+			g.advance_cut(1./240.)
+			var next: Vector3 = g.sword_tip(blade)
+			var q := blade.global_basis.get_rotation_quaternion()
+			if next.distance_to(tip) > .43 or q.angle_to(rotation) > .28 or next.y < .06: continuous = false
+			if absf(next.distance_to(blade.global_position)-1.83) > .001: continuous = false
+			tip = next
+			rotation = q
+		expect(continuous and g.swing == 0. and (-g.hero.basis.z).dot(dir) > .999, "Style %d follows a continuous rigid arc and recovers on target" % index)
+		expect(f.power == 33 and g.effects.drops.back().node.position.distance_to(where) < .07, "Style %d cuts once at the clicked height" % index)
+	expect(seen.size() == 8, "Eight approach directions select eight cuts")
+	practice()
+	g.hero.rotation.y = 0.
+	var front = g.add_foe(F.LIGHT,Vector3.FORWARD*1.2)
+	var rear = g.add_foe(F.MEDIUM,Vector3.BACK*1.65)
+	g.strike(g.screen_pos(rear.body.position+Vector3.UP*1.43))
+	expect(g.sword_aim.target == rear and g.cut.style == g.Cut.PIVOT, "A rear click takes priority over Simple's nearer front target")
+	for i in 90: g.advance_cut(1./120.)
+	expect(front.power == 24. and rear.power == 33., "The pivot hits behind without striking the front soldier")
+
+func verify_aimed_damage():
+	for gun in [false,true]:
+		g.begin(false,true)
+		g.resume_run()
+		g.pistol.owned = gun
+		g.pistol.ammo = 20
+		g.pistol.equip(gun)
+		for scenario in 10:
+			g.clean_foes()
+			g.effects.clear()
+			g.hero.rotation.y = 0.
+			var kind := F.KNIGHT if scenario == 7 else F.MEDIUM
+			var f = g.add_foe(kind,Vector3.FORWARD*(3.8 if gun else 1.6))
+			if scenario == 8: f.role = "king"
+			var h: float = [2.06,1.5,.95,.42,1.46,1.835,1.835,1.835,1.835,1.835][scenario]
+			var offset := .415 if scenario == 4 else (.04 if scenario == 5 else 0.)
+			var point: Vector3 = f.body.get_node("Body").to_global(Vector3.UP*h) + g.camera.global_basis.x*offset*f.body.scale.x
+			var cursor: Vector2 = g.screen_pos(point)
+			if gun: g.pistol.fire(cursor)
+			else: g.strike(cursor)
+			if scenario == 9: f.body.position.x += 5.
+			for frame in 95:
+				if gun: g.pistol.tick(1./120.)
+				else: g.advance_cut(1./120.)
+			var factor: float = [1.,.85,.70,.50,.60,1.,1.,1.,1.,0.][scenario]
+			var damage := roundf((22. if gun else 18.)*factor)
+			if scenario == 6: damage = f.maximum
+			expect(f.power == f.maximum-damage, "%s zone %d expected %d damage, got %d" % ["Pistol" if gun else "Sword",scenario,damage,f.maximum-f.power])
+			if scenario < 7:
+				expect(not g.effects.drops.is_empty() and g.effects.drops.back().node.position.distance_to(point) < .08, "Contact mark matches the clicked point %d" % scenario)
+
+func verify_specialists():
+	practice()
+	var seen := {}
+	var density := true
+	g.kills = 40
+	g.power = 100.
+	for i in 40:
+		g.spawn_wave()
+		var cost := 0
+		for f in g.foes:
+			seen[f.kind] = true
+			cost += F.COST[f.kind]
+			if f.fast() and g.foes.size() != 1: density = false
+		if cost > 9 or g.foes.size() > 3: density = false
+		g.clean_foes()
+	expect(density and seen.size() == 9, "All nine soldiers rotate through the same wave budget")
+	var weights := [36,72,140,85,200,55]
+	for i in weights.size():
+		var f = g.add_foe(i + F.SCOUT, Vector3.FORWARD * 1.35)
+		expect(f.maximum == weights[i], "Specialist power matches its type")
+		g.clean_foes()
+	var twin = g.add_foe(F.TWIN, Vector3.FORWARD * 1.35)
+	twin.delay = 0.
+	var attacks := 0
+	var second_hand := false
+	for i in 240:
+		var power: float = g.power
+		g.enemy_turn(twin, 1./120.)
+		if g.power < power:
+			attacks += 1
+			if twin.follow_up: second_hand = twin.weapon().get_parent().name == "OffArm"
+	expect(attacks == 2 and second_hand and g.power == 78., "Twin Blade connects once per hand before recovering")
+	g.clean_foes()
+	var guard = g.add_foe(F.IRON, Vector3.FORWARD * 1.35)
+	expect(not g.hit_foe(guard, 20., Vector3.FORWARD) and guard.power == 140., "Iron Guard blocks head-on attacks")
+	expect(g.hit_foe(guard, 20., Vector3.RIGHT) and guard.power == 120., "Iron Guard exposes the flank")
+	guard.windup = true
+	guard.hurt = 0.
+	expect(g.hit_foe(guard, 20., Vector3.FORWARD), "Iron Guard opens during the attack")
+	var healer = g.add_foe(F.HEALER, Vector3.RIGHT * 2.)
+	g.enemy_turn(healer, .01)
+	expect(guard.power == 112. and guard.healing > 0., "Healer restores a wounded soldier nearby")
+	g.enemy_turn(healer, .01)
+	expect(guard.power == 112., "Healing has a cooldown")
+	healer.special_wait = 0.
+	healer.body.position = Vector3.RIGHT * 9.
+	g.enemy_turn(healer,.01)
+	expect(guard.power == 112., "Healing cannot reach a distant soldier")
+	g.clean_foes()
+	var knight = g.add_foe(F.KNIGHT, Vector3.FORWARD * 5.)
+	for i in 80: g.enemy_turn(knight, 1./120.)
+	expect(knight.special_wait > 0. and knight.body.position.length() < 2. and knight.body.position.z < 0., "Fallen Knight telegraphs and dashes without crossing the player")
+	g.face(g.hero,Vector3.FORWARD,1.)
+	g.swing = g.Cut.DURATION * .54
+	g.cut_landed = false
+	knight.cut_time = knight.cut_duration() * .68
+	expect(g.try_clash(knight) and knight.landed and g.power == 78. and knight.power == 200., "A Fallen Knight's sword can clash after a dash without damage")
+	g.swing = 0.
+	g.Cut.reset(g.hero)
+	g.clean_foes()
+	var hunter = g.add_foe(F.HUNTER,Vector3.FORWARD * 6.)
+	g.encounters.movement = Vector3.RIGHT * 4.8
+	expect(g.encounters.target(g,hunter,.01).x > 2., "Hunter aims ahead of lateral motion")
+	g.clean_foes()
+	var scout = g.add_foe(F.SCOUT,g.facing * 6.)
+	scout.delay = 0.
+	var cloaked := false
+	for i in 550:
+		g.enemy_turn(scout,1./120.)
+		if scout.cloak > .8: cloaked = true
+		if scout.windup: break
+	expect(cloaked and scout.cloak == 0. and scout.windup and scout.body.position.dot(g.facing) < 0., "Shadow Scout circles behind the player and reveals before cutting")
+
+func verify_pursuits():
+	for variant in 5:
+		var story_mode := variant >= 2
+		g.begin(story_mode, variant == 1 or variant >= 3, variant == 4)
+		g.run_rng.seed = 952 + variant
+		if g.mode == "map": g.resume_run()
+		if story_mode:
+			for guard in g.foes.duplicate(): g.reward(guard)
+			g.story.gate_push = 1.
+			g.story.inside = true
+			g.hero.position = g.story.local(g.story.GATE + Vector2(0,5))
+		g.camera_view(1.,true)
+		var dir: Vector3 = g.story.forward
+		for frame in 120 * 30:
+			g.tick_run(dir, 1./120.)
+			g.camera_view(1./120.)
+			if g.encounters.pursuer and g.encounters.pursuer.body.position.distance_to(g.hero.position) <= 3.3: break
+		var scout = g.encounters.pursuer
+		expect(scout != null and scout.kind == F.SCOUT and scout.body.position.distance_to(g.hero.position) <= 3.3, "Scout catches a runner in mode %d" % variant)
+		if scout == null: continue
+		# Isolate travel from body collisions with the other waves.
+		for other in g.foes.duplicate():
+			if other != scout: g.reward(other)
+		var start: Vector3 = g.hero.position + g.story.origin()
+		var wave_before: int = g.wave
+		g.spawn_in = 1.75
+		g.dash(dir)
+		advance(1.6, dir)
+		var distance: float = (g.hero.position + g.story.origin() - start).dot(dir)
+		expect(distance > 6., "Unrestricted dash and run in mode %d traveled %.2f" % [variant, distance])
+		g.camera_view(1.,true)
+		advance(.25, dir)
+		expect(g.wave > wave_before and g.foes.size() > 1 and g.encounters.pursuer == scout, "Regular waves arrive during a pursuit")
+		g.wave = g.encounters.next_pursuit
+		scout.body.position = g.hero.position - dir * 21.
+		g.spawn_in = 0.
+		advance(.05, dir)
+		expect(g.wave > g.encounters.next_pursuit and g.encounters.pursuer == scout and g.foes.size() <= g.encounters.LIMIT, "A long chase keeps the original Scout and allows regular reinforcements within the cap")
+		g.hit_foe(g.encounters.pursuer, 100., dir)
+		expect(g.encounters.pursuer == null and g.encounters.cleared.has(F.SCOUT), "A Scout defeat ends the pursuit")
+		g.clean_foes()
+		g.camera_view(1.,true)
+		g.encounters.send_pursuer(g, F.HUNTER)
+		for frame in 120 * 8:
+			g.tick_run(dir, 1./120.)
+			if g.encounters.pursuer.body.position.distance_to(g.hero.position) <= 3.3: break
+		expect(g.encounters.pursuer.body.position.distance_to(g.hero.position) <= 3.3, "Hunter catches a sprinting player")
+		g.hit_foe(g.encounters.pursuer, 100., dir)
+		if story_mode:
+			g.clean_foes()
+			g.timer = g.story.TRAVEL_SECONDS + 1.
+			g.encounters.cleared.clear()
+			travel(998.,0.)
+			expect(g.story.king == null and g.encounters.pursuer.kind == F.SCOUT, "The mansion requires a Scout defeat")
+			g.reward(g.encounters.pursuer)
+			travel(998.,0.)
+			expect(g.story.king == null and g.encounters.pursuer.kind == F.HUNTER, "The mansion requires a Hunter defeat")
+			g.reward(g.encounters.pursuer)
+			travel(998.,0.)
+			expect(g.story.king != null and g.foes.size() == 1, "The King fights alone once both pursuits are cleared")
+
 func verify_footwork():
 	for tier in 3:
 		practice()
@@ -223,7 +429,7 @@ func verify_recovery_and_pursuit():
 	g.story.guards_left = 0
 	g.story.gate_push = 1.
 	g.timer = g.story.TRAVEL_SECONDS + 1.
-	travel(998., 0.)
+	approach_after_duels()
 	var king = g.story.king
 	g.hit_foe(king, 200., Vector3.ZERO)
 	g.hero.position = g.story.local(g.story.DOOR - Vector2(0., 39.))
@@ -272,7 +478,7 @@ func verify_win_counter():
 		g.story.guards_left = 0
 		g.story.gate_push = 1.
 		g.timer = g.story.TRAVEL_SECONDS + 1
-		travel(998., 0.)
+		approach_after_duels()
 		g.reward(g.story.king)
 		expect(g.wins == initial + difficulty + 1 and g.mode == "ending", "King defeat records the win immediately")
 		var rescued = g.story.lini
@@ -323,6 +529,10 @@ func verify_win_counter():
 	expect(g.wins == 3 and g.best == 144 and old.get_value("test", "other") == 1, "Win count and best score survive a reload")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+func approach_after_duels():
+	g.encounters.cleared = {g.Fighter.SCOUT:true, g.Fighter.HUNTER:true}
+	travel(998., 0.)
+
 func travel(metres: float, lateral: float):
 	var depth := lerpf(g.story.GATE.y, g.story.DOOR.y, metres / 1000.0)
 	g.hero.position = g.story.local(Vector2(lateral, depth))
@@ -349,7 +559,7 @@ func verify_frame_pacing():
 	expect(g.frame_limit(240,240,false) == 240 and g.frame_limit(-1,60,true) == 60, "Software limit works without display timing")
 	practice()
 	var first = g.add_foe(1,Vector3.RIGHT*3)
-	g.Cut.apply_pose(first.body,.52)
+	g.Cut.enemy_pose(first,.52)
 	first.power = 1
 	g.clean_foes()
 	var second = g.add_foe(1,Vector3.LEFT*4)
@@ -493,6 +703,7 @@ func verify_story():
 	g.timer = g.story.TRAVEL_SECONDS + 1
 	for i in 3:
 		travel(940.0, 0)
+		if i == 0: g.encounters.send_pursuer(g, F.HUNTER)
 		g.maximum = 150
 		var fall: Vector3 = g.hero.position
 		var time: float = g.timer
@@ -512,6 +723,10 @@ func verify_story():
 		expect(g.mode == "run" and g.power == 100 and g.maximum == 100, "Revival restores exactly 100/100")
 		expect(g.hero.position.distance_to(g.story.local(g.perfect.checkpoint)) < .01, "Return respects world shifts")
 		expect(g.foes.is_empty() and not g.story.king_released and g.knives.count == 3, "Return clears the encounter and keeps gear")
+		if i == 0:
+			g.spawn_wave()
+			expect(g.foes.size() == 1 and g.foes[0].kind == F.HUNTER, "An undefeated Hunter returns after a checkpoint revival")
+			g.reward(g.foes[0])
 	g.receive_damage(999)
 	expect(g.mode == "over", "Fourth death ends Perfect")
 	for lethal_fire in [false, true]:
@@ -522,7 +737,7 @@ func verify_story():
 		g.story.gate_push = 1.0
 		g.timer = g.story.TRAVEL_SECONDS + 1
 		g.perfect.checkpoint = Vector2(0, 400)
-		travel(998.0, 0)
+		approach_after_duels()
 		expect(g.story.king_released and g.foes.size() == 1 and not g.perfect.visible, "King closes checkpoint purchases")
 		var king_pos: Vector3 = g.story.king.body.position
 		for dir in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
@@ -561,7 +776,7 @@ func verify_fire_and_cloth():
 	g.story.guards_left = 0
 	g.story.gate_push = 1.0
 	g.timer = g.story.TRAVEL_SECONDS + 1.0
-	travel(998.0, 0)
+	approach_after_duels()
 	var initial_zoom: float = g.zoom
 	for i in 24: click(MOUSE_BUTTON_WHEEL_DOWN)
 	expect(g.zoom == g.PALACE_PANORAMA and g.story.mansion.visible, "Manual panorama available at the final fight")

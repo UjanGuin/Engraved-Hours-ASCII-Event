@@ -128,6 +128,11 @@ func return_to_flag():
 	if returns_left == 0:
 		for marker in markers: marker.hide()
 	kills_at_return = game.kills
+	# Returning to a checkpoint delays the pursuit but cannot clear it.
+	if game.encounters.pursuer != null:
+		game.encounters.next_kind = game.encounters.pursuer.kind
+		game.encounters.next_pursuit = game.wave
+	game.encounters.movement = Vector3.ZERO
 	game.clean_foes()
 	game.coat.reset_motion()
 	game.story.lines.clear()

@@ -1,4 +1,21 @@
 extends RefCounted
+enum { LIGHT, MEDIUM, HEAVY, SCOUT, TWIN, IRON, HUNTER, KNIGHT, HEALER }
+const NAMES := ["", "", "", "Shadow Scout", "Twin Blade", "Iron Guard", "Hunter", "Fallen Knight", "Healer"]
+const HEALTH := [24, 48, 96, 36, 72, 140, 85, 200, 55]
+const RANK := [0, 1, 2, 0, 1, 2, 1, 2, 0]
+const PACE := [2.72, 2.42, 1.98, 6.25, 3.3, 1.95, 5.95, 2.7, 2.9]
+const COST := [1, 2, 4, 2, 3, 5, 4, 7, 3]
+const DAMAGE := [9, 16, 26, 12, 11, 23, 17, 28, 8]
+const TINT := ["bc6959", "cf8557", "dfb174", "7764ab", "bb495e", "68869d", "d48b42", "813d47", "54b59b"]
+var kind := LIGHT
+var follow_up := false
+var special_wait := 0.
+var dash_left := 0.
+var dash_prep := 0.
+var healing := 0.
+var cloak := 0.
+var flank_left := 0.
+var cloaked_materials: Dictionary = {}
 var body: Node3D
 var maximum: int
 var power: float
@@ -22,6 +39,21 @@ var tier:= 0
 var role := ""
 var aim := Vector3.FORWARD
 
+func fast() -> bool:
+	return kind == SCOUT or kind == HUNTER
+
+func weapon() -> Node3D:
+	return body.get_node("Body/OffArm/Sword" if follow_up else "Body/SwordArm/Sword")
+
+func set_cloak(value: float):
+	if is_equal_approx(value, cloak): return
+	cloak = value
+	for mat in cloaked_materials:
+		mat.albedo_color = cloaked_materials[mat].lerp(Color("#101625"), cloak * .93)
+
+func blocks(direction: Vector3) -> bool:
+	return kind == IRON and not windup and cut_time <= 0. and hurt <= 0. and body.basis.z.normalized().dot(direction.normalized()) > .5
+
 func recover(dt: float, rate_multiplier := 1.0):
 	var recovery_time := maxf(0., dt - quiet)
 	quiet = maxf(0., quiet - dt)
@@ -35,20 +67,33 @@ func push(impulse: Vector3):
 func turn_toward(direction: Vector3, dt: float):
 	if direction.is_zero_approx(): return
 	var rate: float = 3.6 if role == "king" else [8.5, 7., 5.6][tier]
+	if fast(): rate = 10.5
+	elif kind == IRON: rate = 2.1
 	var yaw := atan2(-direction.x, -direction.z)
 	body.rotation.y = rotate_toward(body.rotation.y, yaw, rate * dt)
 
 func windup_duration() -> float:
+	if fast(): return .4
+	if follow_up: return .23
+	if kind == TWIN: return .52
 	return 1.08 if role == "king" else .50 + .12 * tier
 
 func cut_duration() -> float:
+	if kind == TWIN: return .34
+	if fast(): return .36
 	return .78 if role == "king" else [.36,.44,.54][tier]
 
 func cut_phase() -> float:
 	return 1.0 - cut_time / cut_duration()
 
-func _init(actor: Node3D, rank_id: int, strength: int):
+func _init(actor: Node3D, archetype: int):
 	body = actor
-	tier = rank_id
-	maximum = strength
-	power = strength
+	kind = archetype
+	tier = RANK[kind]
+	maximum = HEALTH[kind]
+	power = maximum
+	if kind == SCOUT:
+		flank_left = 3.5
+		for mesh in actor.find_children("*", "MeshInstance3D", true, false):
+			var mat: StandardMaterial3D = mesh.material_override
+			cloaked_materials[mat] = mat.albedo_color

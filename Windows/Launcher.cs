@@ -76,7 +76,6 @@ namespace EngravedHours {
             ButtonAt("Play",0,226,414,Play,true);
             ButtonAt("Display settings",0,282,201,delegate{Settings();});
             ButtonAt("Release notes",211,282,203,delegate{Notes();});
-            LabelAt("Installed copies update automatically. Supabase counts play sessions and first plays when you start a run.",337,56,10,Color.Silver);
         }
         void Play(object sender,EventArgs e) {
             if(downloading)return;

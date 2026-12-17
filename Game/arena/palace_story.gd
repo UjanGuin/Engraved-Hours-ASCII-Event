@@ -271,6 +271,7 @@ func tick(dt: float, movement := Vector3.ZERO):
 		return
 	if not inside or king_released: return
 	if game.timer >= TRAVEL_SECONDS and at.distance_squared_to(DOOR) <= APPROACH_DISTANCE * APPROACH_DISTANCE:
+		if not game.encounters.palace_open(game): return
 		king_released = true
 		game.perfect.hide()
 		game.clean_foes()
