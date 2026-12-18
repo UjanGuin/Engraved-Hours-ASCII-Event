@@ -194,7 +194,8 @@ func verify_armoury():
 	var inventory = g.armoury
 	g.load_stats(path)
 	expect(inventory.balance == 50 and inventory.price(1) == 500, "Welcome credit and first unlock")
-	expect(inventory.price(0) == 200 and inventory.PRICES[0][2] == 280, "First Steel upgrade prices")
+	for prices in inventory.PRICES:
+		expect(prices[1] == 200 and prices[2] == 280, "Every sword upgrades for 200 and 280 coins")
 	g.ui.layer.get_node("Wallet").pressed.emit()
 	var store = g.ui.layer
 	store.cards[1].pressed.emit()
@@ -222,7 +223,7 @@ func verify_armoury():
 	inventory.equipped = 0
 	g.load_stats(path)
 	expect(inventory.balance == 0 and inventory.equipped == 1 and inventory.levels[1] == 1, "A zero wallet stays empty and the equipped sword persists")
-	inventory.balance = 1500
+	inventory.balance = 480
 	store.render()
 	store.buy.pressed.emit()
 	store.buy.pressed.emit()
@@ -826,15 +827,17 @@ func verify_story():
 	for distance in [525.1,710.1,900.1]: travel(distance, 0)
 	expect(g.perfect.markers.size() == 5, "Five checkpoint milestones")
 	var second: float = g.perfect.ENCOURAGEMENT_AT
-	for start in [g.perfect.DEATH_AT, second]:
+	for start in [g.perfect.DEATH_AT, second, g.perfect.RESOLVE_AT]:
 		var visible_time := 0.0
-		for frame in roundi(g.perfect.CAPTION_DURATION * 120):
+		var duration: float = g.perfect.CAPTION_DURATION if start == g.perfect.DEATH_AT else g.perfect.ENCOURAGEMENT_DURATION
+		for frame in roundi(duration * 120):
 			var t: float = start + (frame + .5) / 120.
 			if g.hud.revival_alpha(t) >= .99999 and not g.hud.revival_caption(t).is_empty():
 				visible_time += 1. / 120.
-		expect(is_equal_approx(visible_time, 6.), "Each revival caption stays fully visible for six seconds")
+		expect(is_equal_approx(visible_time, duration - 2. * g.perfect.CAPTION_FADE), "Each revival caption has its own fade and hold")
 	expect(g.hud.revival_caption(.9) == "You Died!" and g.hud.revival_caption(second - .07).is_empty(), "The death title clears before the next line")
-	expect(g.hud.revival_caption(second + .9).ends_with("I can do it!") and g.hud.revival_caption(g.perfect.LIGHT_AT).is_empty(), "The encouragement appears alone and clears for the light")
+	expect(g.hud.revival_caption(second + .9) == "I haven't given up yet!" and g.hud.revival_caption(g.perfect.RESOLVE_AT + .9) == "I can do it!", "The encouragement appears in two separate captions")
+	expect(g.hud.revival_caption(g.perfect.LIGHT_AT).is_empty() and is_equal_approx(g.perfect.RESOLVE_AT - second, 3.) and is_equal_approx(g.perfect.LIGHT_AT - g.perfect.RESOLVE_AT, 3.), "Both encouragement captions last three seconds and clear for the light")
 	g.timer = g.story.TRAVEL_SECONDS + 1
 	for i in 3:
 		travel(940.0, 0)

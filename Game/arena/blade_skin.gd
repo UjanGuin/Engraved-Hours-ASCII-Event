@@ -28,6 +28,8 @@ func setup(sword: Node3D):
 func apply(inventory):
 	var id: int = inventory.equipped
 	wisps.visible = id != Armoury.STEEL
+	# Emberfall and Sunward use one ribbon aligned to the projected blade.
+	wisps.get_child(1).visible = id != Armoury.EMBER and id != Armoury.SUN
 	blade.material_override = glow if wisps.visible else steel
 	for material in [glow,aura]:
 		material.set_shader_parameter("tint",Armoury.COLORS[id])

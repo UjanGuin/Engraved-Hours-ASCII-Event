@@ -35,12 +35,18 @@ func _process(_dt: float):
 
 func revival_caption(t: float) -> String:
 	if t >= Revival.DEATH_AT and t < Revival.DEATH_AT + Revival.CAPTION_DURATION: return "You Died!"
-	if t >= Revival.ENCOURAGEMENT_AT and t < Revival.LIGHT_AT: return "I haven't gave up yet! I can do it!"
+	if t >= Revival.ENCOURAGEMENT_AT and t < Revival.RESOLVE_AT: return "I haven't given up yet!"
+	if t >= Revival.RESOLVE_AT and t < Revival.LIGHT_AT: return "I can do it!"
 	return ""
 
 func revival_alpha(t: float) -> float:
-	var age := t - (Revival.DEATH_AT if t < Revival.ENCOURAGEMENT_AT else Revival.ENCOURAGEMENT_AT)
-	return smoothstep(0., Revival.CAPTION_FADE, minf(age, Revival.CAPTION_DURATION - age))
+	var start := Revival.DEATH_AT
+	var duration := Revival.CAPTION_DURATION
+	if t >= Revival.ENCOURAGEMENT_AT:
+		start = Revival.ENCOURAGEMENT_AT if t < Revival.RESOLVE_AT else Revival.RESOLVE_AT
+		duration = Revival.ENCOURAGEMENT_DURATION
+	var age := t - start
+	return smoothstep(0., Revival.CAPTION_FADE, minf(age, duration - age))
 
 func draw_revival():
 	var t: float = game.perfect.revival_time
@@ -50,7 +56,7 @@ func draw_revival():
 	draw_rect(Rect2(Vector2.ZERO, size), Color(.024, .018, .023, .96 * smoothstep(0., .55, t)))
 	var opacity := smoothstep(0., Revival.CAPTION_FADE, minf(t - Revival.DEATH_AT, Revival.LIGHT_AT - t))
 	var gold := Color(GOLD, opacity * .83)
-	# Keep the hourglass in place while the two captions fade in turn.
+	# Keep the hourglass in place while the captions fade in turn.
 	for i in 64:
 		var phase := fposmod(i * .618 + t * (.065 + .017 * (i % 4)), 1.)
 		var x := fposmod(i * .4142 + .025 * sin(t + i), 1.)
