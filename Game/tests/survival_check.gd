@@ -904,7 +904,7 @@ func verify_power_and_coins():
 	g.reward(g.add_foe(F.KNIGHT, Vector3.RIGHT * 2.))
 	expect(g.score == 320 and g.coins == 29, "A single kill can cross two hundreds")
 	for i in 58: g.reward(g.add_foe(F.LIGHT, Vector3.RIGHT * 2.))
-	expect(g.maximum == 200. and g.sword_damage() == 37.5, "64 kills reach the normalized cap")
+	expect(g.maximum == 200. and g.sword_damage() == 30., "64 kills reach 200 power with the original maximum sword damage")
 	g.reward(g.add_foe(F.LIGHT, Vector3.RIGHT * 2.))
 	expect(g.maximum == 200. and g.coins == 64 * 2 + 16 + int(g.score/100), "Score bonus is paid once and the cap holds")
 

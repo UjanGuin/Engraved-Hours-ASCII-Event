@@ -869,7 +869,8 @@ func blade_contact(phase: float)->bool:
 	return true
 
 func sword_damage() -> float:
-	return 18. * UNIT + minf(12. * UNIT, (maximum - START_POWER) * .24)
+	var progression := clampf((maximum - START_POWER) / (MAX_POWER - START_POWER), 0., 1.)
+	return lerpf(18. * UNIT, 30., progression)
 
 func hit_foe(f, damage: float, knockback: Vector3) -> bool:
 	if f.blocks(knockback):
