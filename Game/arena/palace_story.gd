@@ -14,6 +14,8 @@ const KNIFE_STALL_ROUTE := Vector2(-1.0, 300.0)
 const GATE_HALF := 3.5
 const WALL_STEP := 4.0
 const BOSS_RANGE := 4.1
+const AURA_RANGE := 3.6
+const AURA_RATE := .16
 const KING_PURSUIT_LIMIT := 40.0
 const BOSS_ARC := 1.9
 const KING_STRIDE := 1.3
@@ -38,6 +40,8 @@ const PUSH_SECONDS := .75
 var inside := false
 var king_released := false
 var king
+var draining := false
+var aura := ShaderMaterial.new()
 var fire := preload("res://arena/king_fire.gd").new()
 var king_stride_distance := 0.0
 var quake_strength := 0.0
@@ -156,6 +160,7 @@ func reset(active: bool):
 	inside = false
 	king_released = false
 	king = null
+	draining = false
 	king_stride_distance = 0.0
 	quake_strength = 0.0
 	quake_elapsed = 0.0
@@ -247,6 +252,31 @@ func king_waypoint(from: Vector3, target: Vector3, radius: float) -> Vector3:
 	if inside_foyer and absf(b.x) < Palace.ENTRY - radius - .2: return target
 	return local(Vector2(0., entrance_depth))
 
+func attach_aura():
+	# Stagger short ribbons so the stream is continuous and has no hard edge.
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 120:
+		for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2.DOWN]:
+			mesh.set_uv(corner)
+			mesh.add_vertex(Vector3(i, 0., 0.))
+	var trails := MeshInstance3D.new()
+	trails.mesh = mesh.commit()
+	trails.custom_aabb = AABB(Vector3(-2., 0., -2.), Vector3(4., 3., 4.))
+	trails.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	aura.shader = preload("res://arena/king_aura.gdshader")
+	aura.set_shader_parameter("clock", game.timer)
+	trails.material_override = aura
+	king.body.add_child(trails)
+
+func tick_aura(dt: float):
+	aura.set_shader_parameter("clock", game.timer)
+	var distance: float = king.body.position.distance_to(game.hero.position)
+	draining = distance <= AURA_RANGE and not game.hidden_now and not game.shield_covers(king.body.position)
+	if draining:
+		# Continuous exposure is not a series of weapon hits or shield charges.
+		game.lose_power(game.maximum * AURA_RATE * dt / maxf(1.6, distance), true)
+
 func tick(dt: float, movement := Vector3.ZERO):
 	advance_caption(dt)
 	var at := route(game.hero.position + origin())
@@ -267,6 +297,8 @@ func tick(dt: float, movement := Vector3.ZERO):
 		inside = true
 		start_lines(["Keep going. Lini is somewhere ahead."])
 	if king != null:
+		tick_aura(dt)
+		if game.mode != "run": return
 		fire.tick(dt)
 		return
 	if not inside or king_released: return
@@ -279,16 +311,17 @@ func tick(dt: float, movement := Vector3.ZERO):
 		if at.distance_to(DOOR - approach) < 2.0: approach.y += 2.0
 		king = game.add_foe(2, local(DOOR - approach), 2.18)
 		king.role = "king"
+		attach_aura()
 		king.body.add_child(hero_shadow.duplicate())
 		king.gait_phase = PI * .5
-		king.maximum = 620
+		king.maximum = 620. * game.UNIT
 		king.power = king.maximum
 		king.delay = .9
 		fire.start()
 		var body: Node3D = king.body.get_node("Body")
 		for x in [-.24, 0., .24]:
 			game.street.part(body, "cone", Vector3(x, 2.49, -.05), Vector3(.18, .36, .18), GOLD)
-		start_lines(["The demon king has come out of the mansion.", "His blade can shatter a shield in two hits."])
+		start_lines(["The demon king has come out of the mansion.", "The closer I get, the faster his aura drains me.", "Two hits from him break a shield."])
 
 func king_step(moved_distance: float, player_distance: float):
 	king_stride_distance += moved_distance
@@ -330,6 +363,7 @@ func defeated(role: String):
 		game.bank_run()
 		fire.stop()
 		king = null
+		draining = false
 		danger.hide()
 		game.clean_foes()
 		game.reveal()

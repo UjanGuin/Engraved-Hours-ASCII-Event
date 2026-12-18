@@ -3,6 +3,7 @@ extends Node3D
 var drops:Array[Dictionary]=[]
 var tracks: Dictionary = {}
 var sparks: Array[Dictionary] = []
+var rays: Array[Dictionary] = []
 var red:=StandardMaterial3D.new()
 var fleck:=SphereMesh.new()
 const GLINT_LIFETIME := .027
@@ -37,7 +38,15 @@ func streak(blade: Node3D, a: Vector3, b: Vector3, step: float, age := 0.0):
 func clash(at: Vector3):
 	sparks.append({"at": at, "life": .18})
 
+func sunburst(source: Vector3, target: Vector3):
+	var height := Vector3.UP * 1.2
+	rays.append({"start":source + height, "end":target + height, "life":.2})
+	clash(target + height)
+
 func tick(dt:float):
+	for i in range(rays.size()-1,-1,-1):
+		rays[i].life -= dt
+		if rays[i].life <= 0.: rays.remove_at(i)
 	for i in range(sparks.size() - 1, -1, -1):
 		sparks[i].life -= dt
 		if sparks[i].life <= 0.0: sparks.remove_at(i)
@@ -57,12 +66,16 @@ func tick(dt:float):
 		if points.is_empty(): tracks.erase(id)
 
 func shift(offset:Vector3):
+	for ray in rays:
+		ray.start -= offset
+		ray.end -= offset
 	for d in drops: d.node.position-=offset
 	for spark in sparks: spark.at -= offset
 	for points in tracks.values():
 		for point in points: point.at -= offset
 
 func clear():
+	rays.clear()
 	for d in drops: d.node.queue_free()
 	drops.clear()
 	sparks.clear()

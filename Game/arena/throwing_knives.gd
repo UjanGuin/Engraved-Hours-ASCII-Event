@@ -150,7 +150,7 @@ func tick(dt: float):
 			first = entry
 			target = foe
 		if target != null:
-			game.hit_foe(target, maxf(26.0, game.sword_damage() + 5.0), shot.direction * .16)
+			game.hit_foe(target, maxf(26. * game.UNIT, game.sword_damage() + 5. * game.UNIT), shot.direction * .16)
 		elif first >= distance:
 			shot.remaining -= distance
 			shot.view.position = endpoint + Vector3.UP * HEIGHT

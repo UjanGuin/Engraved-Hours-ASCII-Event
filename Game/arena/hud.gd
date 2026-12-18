@@ -117,6 +117,13 @@ func _draw():
 		var spot:Vector2=game.screen_pos(drop.node.position)
 		var r:=maxf(1.5,3.8*float(drop.life)/.43)
 		draw_colored_polygon(PackedVector2Array([spot+Vector2(0,-r*1.6),spot+Vector2(r,0),spot+Vector2(0,r),spot+Vector2(-r,0)]),Color("#bf3439"))
+	for link in game.effects.rays:
+		var fade: float = link.life / .2
+		var a: Vector2 = game.screen_pos(link.start)
+		var b: Vector2 = game.screen_pos(link.end)
+		var tail := b.lerp(a, smoothstep(0., .8, fade))
+		draw_line(tail, b, Color(1., .6, .12, .23 * fade), 6., true)
+		draw_line(tail, b, Color(1., .88, .55, fade), 1.6, true)
 	for spark in game.effects.sparks:
 		var spot: Vector2 = game.screen_pos(spark.at)
 		var fade: float = spark.life / .18
@@ -126,8 +133,8 @@ func _draw():
 			draw_line(spot + ray * reach * .38, spot + ray * reach, Color(1.0, .83, .53, fade), 2.0, true)
 	draw_rect(Rect2(24, 24, 270, 93), BLACK)
 	words(Vector2(42, 50), "POWER", 15, MUTED)
-	words(Vector2(42, 81), "%d / %d" % [ceili(game.power), game.maximum], 26, WHITE)
-	bar(Vector2(42, 94), 232, game.power / game.maximum, GOLD)
+	words(Vector2(42, 81), "%d / %d" % [ceili(game.power), ceili(game.maximum)], 26, WHITE)
+	bar(Vector2(42, 94), 232, game.power / game.maximum, Color("#ef5266") if game.story.draining else GOLD)
 	var x:= size.x - 255.0
 	var fighting_king: bool = game.story_run and game.story.king != null
 	draw_rect(Rect2(x - 18, 24, 232, 202 if fighting_king else 93), BLACK)

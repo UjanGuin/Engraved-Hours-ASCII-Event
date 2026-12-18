@@ -147,8 +147,8 @@ func return_to_flag():
 	game.hit_pause = 0.0
 	game.dash_left = 0.0
 	game.rest = 0.0
-	game.maximum = 100
-	game.power = 100.0
+	game.maximum = game.START_POWER
+	game.power = game.maximum
 	game.spawn_in = 2.5
 	game.hero.position = game.story.local(checkpoint)
 	game.last_seen = game.hero.position

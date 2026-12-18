@@ -8,9 +8,10 @@ const PRICES := [
 	[0, 500, 700], [500, 600, 900], [750, 850, 1200],
 	[1000, 1150, 1600], [1350, 1500, 2100], [1800, 2000, 2700]
 ]
+const UNIT := preload("res://arena/fighter.gd").UNIT
 const POWERS := [
 	[2, 4, 6], [20, 30, 40], [1., 1.5, 2.],
-	[5, 8, 12], [8, 12, 16], [10, 8, 6]
+	[5 * UNIT, 8 * UNIT, 12 * UNIT], [8 * UNIT, 12 * UNIT, 16 * UNIT], [50, 70, 90]
 ]
 const DESCRIPTIONS := [
 	"Each clash takes %s seconds off your camouflage cooldown.",
@@ -18,7 +19,7 @@ const DESCRIPTIONS := [
 	"With this sword drawn, your dash recharges %s seconds faster.",
 	"Restore %s power with each sword kill.",
 	"Every third hit deals %s bonus damage.",
-	"Gain a stored shield every %s sword kills."
+	"Each hit sends %s%% damage to other enemies within 3.5 m of the target."
 ]
 const MAX_LEVEL := 3
 const WELCOME_COINS := 50
@@ -83,11 +84,14 @@ func strike(game, enemy, damage: float, push: Vector3) -> bool:
 		EMBER:
 			progress = (progress+1)%3
 		SUN:
-			if enemy.power <= 0.:
-				progress += 1
-				if progress >= bonus:
-					progress = 0
-					game.stored_shields += 1
-					game.audio.play("found")
-					game.message("Sunward  ·  Shield earned")
+			# A precision kill must not pass its execution damage to the group.
+			var pulse := snappedf(minf(damage,game.sword_damage()) * bonus / 100., UNIT)
+			var center: Vector3 = enemy.body.position
+			# hit_foe can remove a defeated soldier from the live list.
+			for other in game.foes.duplicate():
+				if other == enemy: continue
+				var offset: Vector3 = other.body.position - center
+				if offset.length_squared() > 3.5 * 3.5: continue
+				if game.hit_foe(other,pulse,offset.normalized() * .12):
+					game.effects.sunburst(center,other.body.position)
 	return true

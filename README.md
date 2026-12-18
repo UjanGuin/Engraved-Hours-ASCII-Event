@@ -11,7 +11,7 @@ Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which 
 
 **Perfect** is a Face the Truth difficulty with Hard controls and no map. The same route uses a **1,000 m** countdown. Knives appear beside your path with **831 m** left and the pistol appears with **500 m** left. Walk over each to buy it.
 
-Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk over a flag with **25 coins** to save your position. Before the final fight you can revive three times at the latest flag you bought. If a soldier defeats you, combat pauses for a short message. A golden light and chimes signal your return. Each revival resets power to **100/100** and keeps your score, coins and gear. Once the Demon King appears, a fatal hit from his blade or fire ends the run even if you have revivals left.
+Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk over a flag with **25 coins** to save your position. Before the final fight you can revive three times at the latest flag you bought. If a soldier defeats you, combat pauses for a short message. A golden light and chimes signal your return. Each revival resets power to **100/100** and keeps your score, coins and gear. Once the Demon King appears, a fatal hit from his blade, aura or fire ends the run even if you have revivals left.
 
 The title screen shows **Wins** beside Quit. Defeating the Demon King on any difficulty adds one win immediately. Wins are saved locally, alongside your separate Practice best score. Each rescue gives Lini an equal chance of appearing in an ivory robe with a butterfly clip or a navy vest with a pleated skirt.
 
@@ -22,6 +22,8 @@ Move the cursor around the swordsman on the title screen to turn him. Click **<*
 Click the **coin** in the top-right corner to open the Armoury. Each profile starts with 50 coins. Your unspent coins go into the Armoury when a run ends or you close the game. Each new run starts with its own empty purse for field purchases.
 
 Select a sword to preview its power, buy it, then choose **Equip**. First Steel is included. Five more swords cost 500 to 1,800 coins, and each sword can reach level 3. Your balance, swords, upgrades and equipped blade are saved on this computer.
+
+Sunward costs 1,800 coins. Every unblocked sword hit sends golden rays to other enemies within 3.5 metres of your target. Each ray deals 50% of the hit's damage at level 1, 70% at level 2 and 90% at level 3. A precision kill spreads only the damage of a normal full-strength hit at that percentage.
 
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
 
@@ -62,7 +64,7 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 
 The swordsman chooses one of eight cuts based on where he faces when you click. Click behind him for a turning sweep, or to the side for a rising cut. In Simple mode, clicking a nearby soldier takes priority over the nearest target. The swing commits to that line, so a moving opponent can dodge.
 
-Aim high or low with the sword or pistol. Head and neck hits deal full damage, chest hits deal 85%, abdomen hits 70%, arms 60% and legs 50%, rounded to the nearest point. A precise click at the center of the throat can defeat a soldier in one hit only if the weapon connects there. This requires a direct click and never works against the Demon King or a soldier with more maximum power than you. Shields still block attacks.
+Aim high or low with the sword or pistol. Head and neck hits deal full damage, chest hits deal 85%, abdomen hits 70%, arms 60% and legs 50%, rounded to the nearest 1.25 power. A precise click at the center of the throat can defeat a soldier in one hit only if the weapon connects there. This requires a direct click and never works against the Demon King or a soldier with more maximum power than you. Shields still block attacks.
 
 When two blades meet during overlapping swings, they clash and both attacks stop dealing damage.
 
@@ -70,26 +72,28 @@ When two blades meet during overlapping swings, they clash and both attacks stop
 
 In both modes, the Shadow Scout and Hunter can outrun you. You can move and dash freely while they chase you, and regular waves keep coming. In Face the Truth you must defeat at least one of each and finish any active pursuit before the Demon King comes out.
 
-These six soldiers share the existing waves with the original three ranks. Up to five soldiers can be active at once.
+Soldiers arrive one at a time from outside your view. While you run, slower soldiers approach from ahead so you meet them along the way. Up to five soldiers can be active at once across all nine types.
 
 | Soldier | Power | How to fight |
 |---|---:|---|
-| Shadow Scout | 36 | Watch for the camouflaged flanker to reappear behind you. |
-| Twin Blade | 72 | Dodge or clash twice, once for each sword. |
-| Iron Guard | 140 | Flank the shield or attack during the guard's swing. |
-| Hunter | 85 | Change direction to throw off the interception. |
-| Fallen Knight | 200 | Sidestep the dash, then time a clash against the heavy sword. |
-| Healer | 55 | Take the healer down before it restores nearby soldiers. |
+| Shadow Scout | 45 | Watch for the camouflaged flanker to reappear behind you. |
+| Twin Blade | 90 | Dodge or clash twice, once for each sword. |
+| Iron Guard | 175 | Flank the shield or attack during the guard's swing. |
+| Hunter | 106.25 | Change direction to throw off the interception. |
+| Fallen Knight | 250 | Sidestep the dash, then time a clash against the heavy sword. |
+| Healer | 68.75 | Take the healer down before it restores nearby soldiers. |
 
 The compass below your score points toward the Demon King while his health bar is visible, even when he moves off screen. Scroll out during the fight to see the entire mansion. He marks the ground beneath you every 5–9 seconds. Move clear of the glowing circle before it erupts. Each patch can take 40% of your maximum power once.
 
-After three seconds without taking damage, you recover 6 power per second standing still or 4.8 at full speed. The King heals like other soldiers, recovering 5.5% of his maximum health per second after a three-second break from damage. When you move beyond 40 m from the mansion entrance, he turns back and heals 20% faster while walking home.
+The King's aura continuously drains your power within 3.6 metres, even when you stand still. Your power bar turns red while it drains. At 2 metres you lose 8% of maximum power per second, rising to 10% at very close range. Back away, camouflage or block with a shield facing him. The aura doesn't consume shield hits. A fatal drain ends the run even if you have revivals left.
+
+You start with 100 power. Every four kills raise your maximum by 6.25, up to 200 after 64 kills. The HUD rounds power up to whole numbers. After three seconds without taking damage, you recover 7.5 power per second standing still or 6 at full speed. The King heals like other soldiers, recovering 5.5% of his maximum health per second after a three-second break from damage. When you move beyond 40 m from the mansion entrance, he turns back and heals 20% faster while walking home.
 
 ![A sword cut making contact with an attacker in the ASCII arena](docs/contact.jpg)
 
 ## Survive a run
 
-- Defeating stronger attackers earns more score and coins. Power returns after a break from damage.
+- Defeating stronger attackers earns more score and coins. Every 100 points of run score also gives you one extra coin to spend immediately. Power returns after a break from damage.
 - Walk over a shield with **6 coins** to collect it. You can store several. An activated shield lasts for **three hits or seven seconds**, whichever comes first.
 - The pistol costs **25 coins** and comes with **20 rounds**. It sits a short distance to the right in Practice. In Face the Truth, look ahead and to the right along the route. When empty, find an ammo box to buy **10 rounds for 6 coins**.
 - Walk over the knife stand with **30 coins** to buy **three throwing knives**. Find it forward and left of spawn in Practice or near the start of the route in Face the Truth. One knife can defeat a basic enemy.

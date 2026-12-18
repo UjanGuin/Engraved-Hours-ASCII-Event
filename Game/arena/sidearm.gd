@@ -171,7 +171,7 @@ func tick(dt: float):
 			target = f
 			impact = hit
 		if target != null:
-			var damage: float = shot.aim.damage(target,impact,game.sword_damage()+4.,game.maximum)
+			var damage: float = shot.aim.damage(target,impact,game.sword_damage()+4.*game.UNIT,game.maximum)
 			if game.hit_foe(target,damage,flat*.1): game.effects.mark(impact,flat)
 		else:
 			shot.view.position += ray*distance

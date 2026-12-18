@@ -46,7 +46,7 @@ static func width(y: float) -> float:
 func direction(origin: Vector3) -> Vector3:
 	return Vector3(point.x-origin.x,0.,point.z-origin.z).normalized()
 
-func damage(f: Fighter, spot: Vector3, base: float, player_max: int) -> float:
+func damage(f: Fighter, spot: Vector3, base: float, player_max: float) -> float:
 	var body: Node3D = f.body.get_node("Body")
 	var hit := body.to_local(spot)
 	if f == target and precision and f.role != "king" and f.maximum <= player_max and hit.distance_to(THROAT) <= CONTACT:
@@ -56,4 +56,4 @@ func damage(f: Fighter, spot: Vector3, base: float, player_max: int) -> float:
 	elif hit.y < 1.25: factor = .70
 	elif hit.y < 1.79: factor = .85
 	if f == target and limb and hit.distance_to(local) < .15: factor = .60
-	return maxf(1.,roundf(base*factor))
+	return maxf(Fighter.UNIT, snappedf(base * factor, Fighter.UNIT))

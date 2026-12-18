@@ -23,13 +23,18 @@ static func add_wallet(host):
 	wallet.name = "Wallet"
 	wallet.tooltip_text = "Sword shop"
 	wallet.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wallet.add_theme_font_size_override("font_size",24)
+	wallet.add_theme_font_size_override("font_size",18)
 	wallet.add_theme_color_override("font_color",GOLD)
-	wallet.size = Vector2(75.+value.length()*14.,54.)
+	host.shape_mode_button(wallet,20,20)
+	for state in ["normal","hover","pressed"]:
+		var style := wallet.get_theme_stylebox(state)
+		style.content_margin_top = 6
+		style.content_margin_bottom = 6
+		style.content_margin_left = 39
+	wallet.size = Vector2(wallet.get_combined_minimum_size().x,40.)
 	wallet.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	wallet.position = Vector2(host.size.x-wallet.size.x-38.,29.)
-	host.shape_mode_button(wallet,27,27)
-	wallet.draw.connect(Art.coin.bind(wallet,Vector2(27.,27.),14.))
+	wallet.draw.connect(Art.coin.bind(wallet,Vector2(20.,wallet.size.y*.5),10.))
 
 func _ready():
 	inventory = game.armoury
@@ -51,8 +56,8 @@ func box(color: Color, edge: Color, radius: int, width := 1) -> StyleBoxFlat:
 	style.set_corner_radius_all(radius)
 	return style
 
-func label(parent: Control, text: String, rect: Rect2, px: int, color: Color, font: Font, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
-	var item: Label = game.ui.text(text,px,color,font)
+func label(parent: Control, text: String, rect: Rect2, px: int, color: Color, font: Font, alignment := HORIZONTAL_ALIGNMENT_LEFT, wrap := false) -> Label:
+	var item: Label = game.ui.text(text,px,color,font,wrap)
 	item.position = rect.position
 	item.size = rect.size
 	item.horizontal_alignment = alignment
@@ -93,8 +98,10 @@ func render():
 	layout()
 	var ui = game.ui
 	button(sheet,Rect2(0,0,116,44),"‹ Back",game.title_screen)
-	sheet.draw.connect(Art.coin.bind(sheet,Vector2(1230.-str(inventory.balance).length()*15.,22.),14.))
-	label(sheet,str(inventory.balance),Rect2(1000,0,260,44),24,GOLD,ui.mono,HORIZONTAL_ALIGNMENT_RIGHT)
+	var amount := str(inventory.balance)
+	var amount_width: float = ui.mono.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+	sheet.draw.connect(Art.coin.bind(sheet,Vector2(CONTENT.x-amount_width-19.,22.),10.))
+	label(sheet,amount,Rect2(1000,0,260,44),18,GOLD,ui.mono,HORIZONTAL_ALIGNMENT_RIGHT)
 	label(sheet,"Armoury",Rect2(0,61,700,72),56,PAPER,ui.serif)
 	label(sheet,"Unspent coins from each run are saved here.",Rect2(2,136,745,34),20,MUTED,ui.normal)
 	for i in A.NAMES.size(): make_card(i)
@@ -117,9 +124,9 @@ func make_card(i: int):
 	label(card,A.NAMES[i],Rect2(0,167,238,36),25,PAPER,game.ui.serif,HORIZONTAL_ALIGNMENT_CENTER)
 	if lvl == 0:
 		var cost := str(inventory.price(i))
-		var coin_x: float = 110.-game.ui.mono.get_string_size(cost,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x*.5
-		card.draw.connect(Art.coin.bind(card,Vector2(coin_x,229),10.))
-		label(card,cost,Rect2(coin_x+18.,211,100,36),19,GOLD,game.ui.mono)
+		var coin_x: float = 116.-game.ui.mono.get_string_size(cost,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5
+		card.draw.connect(Art.coin.bind(card,Vector2(coin_x,229),8.))
+		label(card,cost,Rect2(coin_x+14.,211,100,36),16,GOLD,game.ui.mono)
 	else:
 		var status := "Equipped" if inventory.equipped == i else "Owned"
 		label(card,"%s · Lv %d" % [status,lvl],Rect2(0,211,238,36),17,GOLD if inventory.equipped == i else MUTED,game.ui.mono,HORIZONTAL_ALIGNMENT_CENTER)
@@ -138,13 +145,11 @@ func details():
 	var current := maxi(1,lvl)
 	var level_text := "Level %d / 3" % current if lvl else "Level 1 preview"
 	label(panel,level_text,Rect2(34,370,396,28),17,tint,ui.mono)
-	var desc := label(panel,inventory.description(selected,current),Rect2(34,404,395,65),21,PAPER,ui.normal)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.size = Vector2(395,65)
+	label(panel,inventory.description(selected,current),Rect2(34,404,panel.size.x-68,65),19,PAPER,ui.normal,HORIZONTAL_ALIGNMENT_LEFT,true)
 	var next := "Fully upgraded"
 	if lvl < A.MAX_LEVEL:
 		var values: Array = A.POWERS[selected]
-		var units := ["s","%","s"," HP"," damage"," kills"]
+		var units := ["s","%","s"," HP"," damage","%"]
 		next = "Lv %d  %s%s   →   Lv %d  %s%s" % [current,values[current-1],units[selected],current+1,values[current],units[selected]]
 	label(panel,next,Rect2(34,480,398,36),18,MUTED,ui.mono)
 	var cost := inventory.price(selected)
@@ -160,10 +165,11 @@ func details():
 		var text := action + "    " + str(cost)
 		buy = button(panel,rect,text,purchase.bind(true),lvl==0 or inventory.equipped==selected)
 		buy.disabled = inventory.balance < cost
-		var action_width: float = ui.mono.get_string_size(action,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
-		var amount_width: float = ui.mono.get_string_size(str(cost),HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+		buy.add_theme_font_size_override("font_size",17)
+		var action_width: float = ui.mono.get_string_size(action,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+		var amount_width: float = ui.mono.get_string_size(str(cost),HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
 		var at := rect.size*.5 + Vector2((action_width-amount_width)*.5,0)
-		buy.draw.connect(Art.coin.bind(buy,at,10.))
+		buy.draw.connect(Art.coin.bind(buy,at,8.))
 
 func select_sword(i: int):
 	if selected == i: return

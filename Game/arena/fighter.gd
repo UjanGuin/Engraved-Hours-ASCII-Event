@@ -1,6 +1,8 @@
 extends RefCounted
 enum { LIGHT, MEDIUM, HEAVY, SCOUT, TWIN, IRON, HUNTER, KNIGHT, HEALER }
 const NAMES := ["", "", "", "Shadow Scout", "Twin Blade", "Iron Guard", "Hunter", "Fallen Knight", "Healer"]
+# One point of the original combat tables in the 200-power scale.
+const UNIT := 200. / 160.
 const HEALTH := [24, 48, 96, 36, 72, 140, 85, 200, 55]
 const RANK := [0, 1, 2, 0, 1, 2, 1, 2, 0]
 const PACE := [2.72, 2.42, 1.98, 6.25, 3.3, 1.95, 5.95, 2.7, 2.9]
@@ -18,7 +20,7 @@ var cloak := 0.
 var flank_left := 0.
 var cloaked_materials: Dictionary = {}
 var body: Node3D
-var maximum: int
+var maximum: float
 var power: float
 var delay:= 0.0
 var windup:= false
@@ -91,7 +93,7 @@ func _init(actor: Node3D, archetype: int):
 	body = actor
 	kind = archetype
 	tier = RANK[kind]
-	maximum = HEALTH[kind]
+	maximum = HEALTH[kind] * UNIT
 	power = maximum
 	if kind == SCOUT:
 		flank_left = 3.5

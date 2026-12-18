@@ -40,8 +40,11 @@ func verify():
 	verify_frame_pacing()
 	verify_footwork()
 	verify_specialists()
+	verify_reinforcements()
 	verify_pursuits()
 	verify_recovery_and_pursuit()
+	verify_king_aura()
+	verify_power_and_coins()
 	verify_win_counter()
 	verify_enemy_swings()
 	verify_sword_styles()
@@ -66,21 +69,21 @@ func verify():
 	click(MOUSE_BUTTON_LEFT)
 	escaped.body.position.z=6.
 	advance(.52)
-	expect(escaped.power==24 and g.effects.drops.is_empty(),"An enemy leaving the blade path avoids the hit")
+	expect(escaped.power==30 and g.effects.drops.is_empty(),"An enemy leaving the blade path avoids the hit")
 	verify_equipment()
 	practice()
 	g.spawn_in = 500.0
 	var f = g.add_foe(0, Vector3(1.4, 0, 0))
 	click(MOUSE_BUTTON_LEFT)
-	expect(f.power==24 and g.effects.drops.is_empty(),"Windup does not cause damage or a contact mark")
+	expect(f.power==30 and g.effects.drops.is_empty(),"Windup does not cause damage or a contact mark")
 	advance(.28)
-	expect(f.power == 6 and not g.effects.drops.is_empty(), "Blade contact deals damage and marks the impact")
+	expect(f.power == 7.5 and not g.effects.drops.is_empty(), "Blade contact deals damage and marks the impact")
 	click(MOUSE_BUTTON_LEFT)
-	expect(f.power == 6, "Swing cooldown")
+	expect(f.power == 7.5, "Swing cooldown")
 	advance(0.4)
 	click(MOUSE_BUTTON_LEFT)
 	advance(.30)
-	expect(g.kills == 1 and g.score == 24 and g.coins == 2, "Kill rewards match enemy power")
+	expect(g.kills == 1 and g.score == 24 and g.coins == 2, "Light soldier rewards stay consistent")
 	for rank_id in [1, 2]:
 		var other = g.add_foe(rank_id, Vector3(0.8, 0, 0))
 		for attempt in 10:
@@ -89,24 +92,24 @@ func verify():
 			click(MOUSE_BUTTON_LEFT)
 			if other in g.foes: other.body.position = Vector3(1.15, 0, 0)
 			advance(.30)
-	expect(g.score == 168 and g.coins == 14, "Stronger attackers grant more score and coins")
+	expect(g.score == 168 and g.coins == 15, "Stronger attackers grant more score and coins")
 	var shop: Vector3 = g.shops[4].position
 	g.hero.position = shop
 	g.check_shields()
-	expect(g.stored_shields == 1 and g.shield == 0 and g.coins == 8, "Walking onto a shield buys it")
+	expect(g.stored_shields == 1 and g.shield == 0 and g.coins == 9, "Walking onto a shield buys it")
 	g.check_shields()
-	expect(g.coins == 8, "One charge per purchase")
+	expect(g.coins == 9, "One charge per purchase")
 	g.hero.position.x += g.GRID
 	g.tick_run(Vector3.ZERO, 0.01)
 	expect(g.stored_shields == 1 and not g.shops[4].visible, "Intervening cell has no shield")
 	g.hero.position.x += g.GRID
 	g.tick_run(Vector3.ZERO, 0.01)
-	expect(g.stored_shields == 2 and g.coins == 2, "Two purchases stack before activation")
+	expect(g.stored_shields == 2 and g.coins == 3, "Two purchases stack before activation")
 	g.receive_damage(9)
 	expect(g.power == 91 and g.stored_shields == 2, "Stored shields give no protection")
 	click(MOUSE_BUTTON_RIGHT)
 	expect(g.shield == 3 and g.stored_shields == 1 and g.guard_ring.visible, "Right click activates one of two shields")
-	g.coins += 4
+	g.coins += 3
 	g.hero.position.z -= 2 * g.GRID
 	g.tick_run(Vector3.ZERO, 0.01)
 	expect(g.stored_shields == 2 and g.shield == 3 and g.coins == 0, "Can buy another while a shield is active")
@@ -168,12 +171,15 @@ func verify():
 	g.kills = 12
 	g.power = g.maximum
 	g.wave = 0
-	g.spawn_wave()
-	expect(g.foes.size() > 1, "Weak attackers arrive as a group")
+	g.spawn_in = 0.
+	g.encounters.tick(g, 1.)
+	expect(g.foes.size() == 1 and g.foes[0].kind == F.LIGHT, "Weak attackers arrive one at a time")
+	g.encounters.tick(g, 2.5)
+	expect(g.foes.size() == 2, "Staggered attackers can form a group")
 	g.clean_foes()
 	g.wave = 1
 	g.timer = 0.0
-	g.spawn_wave()
+	g.encounters.wave(g)
 	expect(g.foes.size() == 1 and g.foes[0].tier == 2, "Equivalent threat can spawn as one heavy attacker")
 	g.receive_damage(1000)
 	expect(g.mode == "over", "Death ends the run")
@@ -240,14 +246,27 @@ func verify_armoury():
 			3:
 				g.power = 80.
 				inventory.strike(g,g.add_foe(F.LIGHT,Vector3.RIGHT*2.),30.,Vector3.ZERO)
-				expect(g.power == 85., "Jade Oath restores power on a sword kill")
+				expect(g.power == 86.25, "Jade Oath restores power on a sword kill")
 			4:
 				foe = g.add_foe(F.MEDIUM,Vector3.RIGHT*2.)
 				for j in 3: inventory.strike(g,foe,5.,Vector3.ZERO)
-				expect(foe.power == 25., "Emberfall adds damage every third hit")
+				expect(foe.power == 35., "Emberfall adds damage every third hit")
 			5:
-				for j in 10: inventory.strike(g,g.add_foe(F.LIGHT,Vector3.RIGHT*2.),30.,Vector3.ZERO)
-				expect(g.stored_shields == 1, "Sunward earns a shield for ten kills")
+				var center := Vector3.RIGHT * 2.
+				var nearby = g.add_foe(F.HEAVY,center + Vector3.FORWARD * 2.)
+				var far = g.add_foe(F.LIGHT,center + Vector3.BACK * 4.)
+				var weak = g.add_foe(F.LIGHT,center + Vector3.BACK * 2.)
+				weak.power = 4.
+				foe = g.add_foe(F.MEDIUM,center)
+				inventory.strike(g,foe,60.,Vector3.RIGHT)
+				expect(nearby.power == 108.75 and far.power == 30. and g.kills == 2 and g.effects.rays.size() == 2, "Sunward spreads capped damage on a lethal strike and awards nearby kills")
+				foe = g.add_foe(F.MEDIUM,center)
+				for level in [2,3]:
+					inventory.levels[i] = level
+					inventory.strike(g,foe,12.5,Vector3.RIGHT)
+				expect(nearby.power == 88.75 and foe.power == 35., "Sunward upgrades spread 70 and 90 percent without double hitting the main target")
+				g.effects.tick(.21)
+				expect(g.effects.rays.is_empty(), "Sunward trails expire")
 	g.knives.owned = true
 	g.knives.count = 0
 	g.notice = ""
@@ -268,7 +287,7 @@ func verify_sword_styles():
 		var where: Vector3 = f.body.get_node("Body").to_global(Vector3.UP*1.49)
 		g.strike(g.screen_pos(where))
 		seen[g.cut.style] = true
-		expect(g.hero.basis.z.is_equal_approx(Vector3.BACK) and f.power == 48., "Style %d loads without snapping or damage" % index)
+		expect(g.hero.basis.z.is_equal_approx(Vector3.BACK) and f.power == 60., "Style %d loads without snapping or damage" % index)
 		var tip: Vector3 = g.sword_tip(blade)
 		var rotation := blade.global_basis.get_rotation_quaternion()
 		var continuous := true
@@ -281,7 +300,7 @@ func verify_sword_styles():
 			tip = next
 			rotation = q
 		expect(continuous and g.swing == 0. and (-g.hero.basis.z).dot(dir) > .999, "Style %d follows a continuous rigid arc and recovers on target" % index)
-		expect(f.power == 33 and g.effects.drops.back().node.position.distance_to(where) < .07, "Style %d cuts once at the clicked height" % index)
+		expect(f.power == 41.25 and g.effects.drops.back().node.position.distance_to(where) < .07, "Style %d cuts once at the clicked height" % index)
 	expect(seen.size() == 8, "Eight approach directions select eight cuts")
 	practice()
 	g.hero.rotation.y = 0.
@@ -290,7 +309,7 @@ func verify_sword_styles():
 	g.strike(g.screen_pos(rear.body.position+Vector3.UP*1.43))
 	expect(g.sword_aim.target == rear and g.cut.style == g.Cut.PIVOT, "A rear click takes priority over Simple's nearer front target")
 	for i in 90: g.advance_cut(1./120.)
-	expect(front.power == 24. and rear.power == 33., "The pivot hits behind without striking the front soldier")
+	expect(front.power == 30. and rear.power == 41.25, "The pivot hits behind without striking the front soldier")
 
 func verify_aimed_damage():
 	for gun in [false,true]:
@@ -317,7 +336,7 @@ func verify_aimed_damage():
 				if gun: g.pistol.tick(1./120.)
 				else: g.advance_cut(1./120.)
 			var factor: float = [1.,.85,.70,.50,.60,1.,1.,1.,1.,0.][scenario]
-			var damage := roundf((22. if gun else 18.)*factor)
+			var damage := roundf((22. if gun else 18.)*factor) * 1.25
 			if scenario == 6: damage = f.maximum
 			expect(f.power == f.maximum-damage, "%s zone %d expected %d damage, got %d" % ["Pistol" if gun else "Sword",scenario,damage,f.maximum-f.power])
 			if scenario < 7:
@@ -330,16 +349,16 @@ func verify_specialists():
 	g.kills = 40
 	g.power = 100.
 	for i in 40:
-		g.spawn_wave()
+		if i % 2 == 1: g.add_foe(F.LIGHT,Vector3.RIGHT * 2.)
+		g.encounters.wave(g)
 		var cost := 0
 		for f in g.foes:
 			seen[f.kind] = true
 			cost += F.COST[f.kind]
-			if f.fast() and g.foes.size() != 1: density = false
-		if cost > 9 or g.foes.size() > 3: density = false
+		if cost > g.encounters.MAX_COST or g.foes.size() > 1 + i % 2: density = false
 		g.clean_foes()
 	expect(density and seen.size() == 9, "All nine soldiers rotate through the same wave budget")
-	var weights := [36,72,140,85,200,55]
+	var weights := [45,90,175,106.25,250,68.75]
 	for i in weights.size():
 		var f = g.add_foe(i + F.SCOUT, Vector3.FORWARD * 1.35)
 		expect(f.maximum == weights[i], "Specialist power matches its type")
@@ -354,23 +373,23 @@ func verify_specialists():
 		if g.power < power:
 			attacks += 1
 			if twin.follow_up: second_hand = twin.weapon().get_parent().name == "OffArm"
-	expect(attacks == 2 and second_hand and g.power == 78., "Twin Blade connects once per hand before recovering")
+	expect(attacks == 2 and second_hand and g.power == 72.5, "Twin Blade connects once per hand before recovering")
 	g.clean_foes()
 	var guard = g.add_foe(F.IRON, Vector3.FORWARD * 1.35)
-	expect(not g.hit_foe(guard, 20., Vector3.FORWARD) and guard.power == 140., "Iron Guard blocks head-on attacks")
-	expect(g.hit_foe(guard, 20., Vector3.RIGHT) and guard.power == 120., "Iron Guard exposes the flank")
+	expect(not g.hit_foe(guard, 20., Vector3.FORWARD) and guard.power == 175., "Iron Guard blocks head-on attacks")
+	expect(g.hit_foe(guard, 20., Vector3.RIGHT) and guard.power == 155., "Iron Guard exposes the flank")
 	guard.windup = true
 	guard.hurt = 0.
 	expect(g.hit_foe(guard, 20., Vector3.FORWARD), "Iron Guard opens during the attack")
 	var healer = g.add_foe(F.HEALER, Vector3.RIGHT * 2.)
 	g.enemy_turn(healer, .01)
-	expect(guard.power == 112. and guard.healing > 0., "Healer restores a wounded soldier nearby")
+	expect(guard.power == 150. and guard.healing > 0., "Healer restores a wounded soldier nearby")
 	g.enemy_turn(healer, .01)
-	expect(guard.power == 112., "Healing has a cooldown")
+	expect(guard.power == 150., "Healing has a cooldown")
 	healer.special_wait = 0.
 	healer.body.position = Vector3.RIGHT * 9.
 	g.enemy_turn(healer,.01)
-	expect(guard.power == 112., "Healing cannot reach a distant soldier")
+	expect(guard.power == 150., "Healing cannot reach a distant soldier")
 	g.clean_foes()
 	var knight = g.add_foe(F.KNIGHT, Vector3.FORWARD * 5.)
 	for i in 80: g.enemy_turn(knight, 1./120.)
@@ -379,7 +398,7 @@ func verify_specialists():
 	g.swing = g.Cut.DURATION * .54
 	g.cut_landed = false
 	knight.cut_time = knight.cut_duration() * .68
-	expect(g.try_clash(knight) and knight.landed and g.power == 78. and knight.power == 200., "A Fallen Knight's sword can clash after a dash without damage")
+	expect(g.try_clash(knight) and knight.landed and g.power == 72.5 and knight.power == 250., "A Fallen Knight's sword can clash after a dash without damage")
 	g.swing = 0.
 	g.Cut.reset(g.hero)
 	g.clean_foes()
@@ -395,6 +414,36 @@ func verify_specialists():
 		if scout.cloak > .8: cloaked = true
 		if scout.windup: break
 	expect(cloaked and scout.cloak == 0. and scout.windup and scout.body.position.dot(g.facing) < 0., "Shadow Scout circles behind the player and reveals before cutting")
+
+func verify_reinforcements():
+	for variant in 4:
+		practice()
+		g.run_rng.seed = 340 + variant
+		g.zoom = [5.75, 8.6, 9., 8.6][variant]
+		var run_past := variant == 3
+		var dir: Vector3 = g.story.forward if variant != 2 else g.story.forward.rotated(Vector3.UP, PI * .5)
+		g.camera_view(1.,true)
+		var last := 0.
+		var longest := 0.
+		var capped := true
+		var unseen := true
+		for frame in 60 * 60:
+			if run_past: g.power = g.maximum
+			var before: int = g.wave
+			g.tick_run(dir, 1./60.)
+			if before != g.wave:
+				unseen = unseen and g.outside_arena_view(g.foes.back().body.position)
+			g.camera_view(1./60.)
+			var cost := 0
+			for f in g.foes.duplicate():
+				cost += F.COST[f.kind]
+				if f.body.position.distance_to(g.hero.position) <= 2.4:
+					if not run_past: g.reward(f)
+					last = g.timer
+			capped = capped and cost <= g.encounters.MAX_COST and g.foes.size() <= g.encounters.LIMIT
+			longest = maxf(longest, g.timer - last)
+		expect(capped and unseen, "Reinforcements enter from outside the viewport within the threat cap")
+		expect(longest < 6., "Running route %d had a %.2fs gap between sword contacts" % [variant,longest])
 
 func verify_pursuits():
 	for variant in 5:
@@ -434,7 +483,7 @@ func verify_pursuits():
 		g.spawn_in = 0.
 		advance(.05, dir)
 		expect(g.wave > g.encounters.next_pursuit and g.encounters.pursuer == scout and g.foes.size() <= g.encounters.LIMIT, "A long chase keeps the original Scout and allows regular reinforcements within the cap")
-		g.hit_foe(g.encounters.pursuer, 100., dir)
+		g.hit_foe(g.encounters.pursuer, 125., dir)
 		expect(g.encounters.pursuer == null and g.encounters.cleared.has(F.SCOUT), "A Scout defeat ends the pursuit")
 		g.clean_foes()
 		g.camera_view(1.,true)
@@ -443,7 +492,7 @@ func verify_pursuits():
 			g.tick_run(dir, 1./120.)
 			if g.encounters.pursuer.body.position.distance_to(g.hero.position) <= 3.3: break
 		expect(g.encounters.pursuer.body.position.distance_to(g.hero.position) <= 3.3, "Hunter catches a sprinting player")
-		g.hit_foe(g.encounters.pursuer, 100., dir)
+		g.hit_foe(g.encounters.pursuer, 125., dir)
 		if story_mode:
 			g.clean_foes()
 			g.timer = g.story.TRAVEL_SECONDS + 1.
@@ -496,10 +545,10 @@ func verify_recovery_and_pursuit():
 	g.spawn_in = 9999.
 	g.power = 50.
 	advance(1.)
-	expect(is_equal_approx(g.power, 56.), "Standing restores six power per second")
+	expect(is_equal_approx(g.power, 57.5), "Standing restores 7.5 power per second")
 	g.power = 50.
 	advance(1., Vector3.FORWARD)
-	expect(is_equal_approx(g.power, 54.8), "Running restores power more slowly")
+	expect(is_equal_approx(g.power, 56.), "Running restores power more slowly")
 	g.begin(true, true, true)
 	g.clean_foes()
 	g.story.inside = true
@@ -512,10 +561,10 @@ func verify_recovery_and_pursuit():
 	g.hero.position = g.story.local(g.story.DOOR - Vector2(0., 39.))
 	var before: float = king.body.position.distance_to(g.hero.position)
 	advance(2.)
-	expect(is_equal_approx(king.power, 420.), "King waits three seconds after being hit before healing")
+	expect(is_equal_approx(king.power, 575.), "King waits three seconds after being hit before healing")
 	expect(king.body.position.distance_to(g.hero.position) < before - 2., "King pursues past the former mansion leash")
 	advance(2.)
-	expect(is_equal_approx(king.power, 420. + 620. * .055), "King recovers the same percentage per second as soldiers")
+	expect(is_equal_approx(king.power, 575. + 775. * .055), "King recovers the same percentage per second as soldiers")
 	g.hero.position = g.story.local(g.story.DOOR - Vector2(0., 44.))
 	before = king.body.position.distance_to(g.hero.position)
 	advance(2.)
@@ -640,7 +689,7 @@ func verify_frame_pacing():
 	first.power = 1
 	g.clean_foes()
 	var second = g.add_foe(1,Vector3.LEFT*4)
-	expect(second.body == first.body and second.power == 48 and second.body.visible, "Wave reuses the model with fresh combat state")
+	expect(second.body == first.body and second.power == 60 and second.body.visible, "Wave reuses the model with fresh combat state")
 	expect(second.body.get_node("Body").rotation.is_zero_approx(), "No stale swing on reused model")
 	g.clean_foes()
 	g.spawn_in = 9999.
@@ -689,7 +738,7 @@ func verify_enemy_swings():
 			previous = tip
 			if not f.windup and f.cut_time == 0.: break
 		expect(continuous,"Continuous windup, swing and recovery for enemy %d" % kind)
-		expect(clean_contact and g.power == [91,84,74,24][kind], "Only one blade contact damages the player for enemy %d" % kind)
+		expect(clean_contact and g.power == [88.75,80,67.5,24][kind], "Only one blade contact damages the player for enemy %d" % kind)
 		f.delay = 0.
 		g.enemy_turn(f,1./120.)
 		g.hero.position = f.body.position + g.story.right*8.
@@ -801,7 +850,7 @@ func verify_story():
 		expect(g.hero.position.distance_to(g.story.local(g.perfect.checkpoint)) < .01, "Return respects world shifts")
 		expect(g.foes.is_empty() and not g.story.king_released and g.knives.count == 3, "Return clears the encounter and keeps gear")
 		if i == 0:
-			g.spawn_wave()
+			g.encounters.wave(g)
 			expect(g.foes.size() == 1 and g.foes[0].kind == F.HUNTER, "An undefeated Hunter returns after a checkpoint revival")
 			g.reward(g.foes[0])
 	g.receive_damage(999)
@@ -844,6 +893,54 @@ func verify_story():
 	expect(samples.back().at.distance_to(g.sword_tip(g.pistol.sword)) < .001, "Highlight follows the sword tip")
 	advance(.4)
 	expect(g.effects.tracks.is_empty(), "Glint fades after the cut")
+
+func verify_power_and_coins():
+	practice()
+	expect(g.maximum == 100. and g.sword_damage() == 22.5, "New power and blade strength start at the same scale")
+	for i in 4: g.reward(g.add_foe(F.LIGHT, Vector3.RIGHT * 2.))
+	expect(g.score == 96 and g.coins == 8 and g.maximum == 106.25, "Four small kills increase power and preserve fractional score progress")
+	g.reward(g.add_foe(F.LIGHT, Vector3.RIGHT * 2.))
+	expect(g.score == 120 and g.coins == 11, "Crossing a hundred awards one bonus coin")
+	g.reward(g.add_foe(F.KNIGHT, Vector3.RIGHT * 2.))
+	expect(g.score == 320 and g.coins == 29, "A single kill can cross two hundreds")
+	for i in 58: g.reward(g.add_foe(F.LIGHT, Vector3.RIGHT * 2.))
+	expect(g.maximum == 200. and g.sword_damage() == 37.5, "64 kills reach the normalized cap")
+	g.reward(g.add_foe(F.LIGHT, Vector3.RIGHT * 2.))
+	expect(g.maximum == 200. and g.coins == 64 * 2 + 16 + int(g.score/100), "Score bonus is paid once and the cap holds")
+
+func verify_king_aura():
+	g.begin(true,true,true)
+	g.clean_foes()
+	g.story.inside = true
+	g.story.guards_left = 0
+	g.story.gate_push = 1.
+	g.timer = g.story.TRAVEL_SECONDS + 1.
+	approach_after_duels()
+	var king = g.story.king
+	for hz in [30,120]:
+		g.power = 100.
+		king.body.position = g.hero.position + g.story.forward * 2.
+		var continuous := true
+		for frame in hz:
+			var before: float = g.power
+			g.story.tick_aura(1. / hz)
+			continuous = continuous and g.power < before
+		expect(continuous and absf(g.power - 92.) < .01, "Aura drains continuously without attacking at %d Hz" % hz)
+	king.body.position = g.hero.position + g.story.forward * 3.
+	g.story.tick_aura(.75)
+	expect(absf(g.power - 88.) < .01, "Aura damage falls with distance")
+	king.body.position = g.hero.position + g.story.forward * 3.7
+	g.story.tick_aura(1.)
+	expect(not g.story.draining and absf(g.power - 88.) < .01, "Leaving aura range stops the drain")
+	king.body.position = g.hero.position + g.story.forward * 2.
+	g.shield = 3
+	g.facing = g.story.forward
+	g.story.tick_aura(1.)
+	expect(not g.story.draining and g.shield == 3 and absf(g.power - 88.) < .01, "A facing shield blocks continuous exposure without spending hits")
+	g.facing = -g.story.forward
+	g.power = 1.
+	g.story.tick_aura(.2)
+	expect(g.mode == "over" and g.perfect.returns_left == 3, "Aura behind a shield can end Perfect without revival")
 
 func verify_fire_and_cloth():
 	g.begin(true, true)
@@ -924,10 +1021,10 @@ func verify_equipment():
 	expect(g.pistol.equipped and g.pistol.held.visible, "Buying the pistol equips it")
 	var nearby = g.add_foe(0, Vector3.RIGHT * 1.4)
 	press_key(KEY_P)
-	expect( not g.pistol.equipped and g.pistol.sword.visible and g.swing == 0 and nearby.power == 24 and g.pistol.ammo == 20, "P equips the sword without attacking")
+	expect( not g.pistol.equipped and g.pistol.sword.visible and g.swing == 0 and nearby.power == 30 and g.pistol.ammo == 20, "P equips the sword without attacking")
 	click(MOUSE_BUTTON_LEFT)
 	advance(.29)
-	expect(nearby.power == 6 and g.pistol.ammo == 20, "Click uses the selected sword")
+	expect(nearby.power == 7.5 and g.pistol.ammo == 20, "Click uses the selected sword")
 	g.clean_foes()
 	g.swing = 0.0
 	press_key(KEY_P)
@@ -937,14 +1034,14 @@ func verify_equipment():
 	click(MOUSE_BUTTON_LEFT)
 	press_key(KEY_F)
 	g.pistol.tick(0.1)
-	expect(front.power == 24 and g.pistol.ammo == 19 and g.pistol.rounds.size() == 1, "Click launches one travelling round and enforces cooldown")
+	expect(front.power == 30 and g.pistol.ammo == 19 and g.pistol.rounds.size() == 1, "Click launches one travelling round and enforces cooldown")
 	g.pistol.tick(0.4)
-	expect(front.power == 2 and back.power == 48 and g.pistol.rounds.is_empty(), "Shot hits the first enemy at range for 22 damage")
+	expect(front.power == 2.5 and back.power == 60 and g.pistol.rounds.is_empty(), "Shot hits the first enemy at range for 27.5 damage")
 	g.pistol.tick(0.1)
 	press_key(KEY_F)
 	front.body.position.z = 2.0
 	g.pistol.tick(0.52)
-	expect(front.power == 2 and back.power == 26, "Target can dodge and the round continues straight")
+	expect(front.power == 2.5 and back.power == 32.5, "Target can dodge and the round continues straight")
 	g.clean_foes()
 	for i in 18:
 		press_key(KEY_F)

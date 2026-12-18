@@ -41,8 +41,11 @@ var last_shop:= Vector2i(2147483647, 0)
 var score:= 0
 var coins:= 0
 var kills:= 0
-var maximum:= 100
-var power:= 100.0
+const UNIT := Fighter.UNIT
+const START_POWER := 100.
+const MAX_POWER := 160. * UNIT
+var maximum := START_POWER
+var power := START_POWER
 var rest:= 0.0
 const SHIELD_HITS:= 3
 const SHIELD_SECONDS:= 7.0
@@ -482,7 +485,7 @@ func begin(with_story := false, with_hard := false, with_perfect := false):
 	coins = 0
 	banked = false
 	armoury.progress = 0
-	maximum = 100
+	maximum = START_POWER
 	power = maximum
 	clear_shield()
 	stored_shields = 0
@@ -683,26 +686,25 @@ func move_fighter(actor: Node3D, motion: Vector3):
 		if first == 1.0: return
 		motion = (motion * (1.0 - first)).slide(normal)
 
-func spawn_wave():
-	encounters.wave(self)
+func outside_arena_view(point: Vector3) -> bool:
+	# Orthographic projection. Include the entire soldier and drawn weapon.
+	var viewport := Vector2(surface.size)
+	var margin := 2.1 * viewport.y / camera.size
+	var center := camera.unproject_position(point + Vector3.UP * 1.45)
+	return not Rect2(Vector2.ZERO, viewport).grow(margin).has_point(center)
 
 func offscreen_enemy_spawn(direction: Vector3) -> Vector3:
 	var ray := direction
 	ray.y = 0.0
 	if ray.length_squared() < 0.001: ray = facing
 	ray = ray.normalized()
-	var viewport := Vector2(surface.size)
-	var margin := minf(110.0, minf(viewport.x, viewport.y) * 0.12)
-	var safe_area := Rect2(-Vector2.ONE * margin, viewport + Vector2.ONE * margin * 2.0)
-	var start_radius := maxf(camera.size * 1.8, 14.0)
-	var step := maxf(camera.size * 0.45, 3.0)
+	var start_radius := maxf(camera.size * .7, 5.)
+	var step := maxf(camera.size * .16, 1.)
 	for direction_try in 16:
 		var candidate := hero.position + ray * start_radius
 		for distance_try in 28:
 			if story_run: candidate = story.limit_motion(hero.position, candidate, 1.1)
-			var check_at := candidate + Vector3.UP * 1.45
-			var screen_at := camera.unproject_position(check_at)
-			if camera.is_position_behind(check_at) or not safe_area.has_point(screen_at):
+			if outside_arena_view(candidate):
 				if not story_run or not story.inside or story.route(candidate + story.origin()).y > Story.GATE.y + 1.2:
 					return candidate
 				break
@@ -867,7 +869,7 @@ func blade_contact(phase: float)->bool:
 	return true
 
 func sword_damage() -> float:
-	return 18.0 + minf(12.0, (maximum - 100) * 0.24)
+	return 18. * UNIT + minf(12. * UNIT, (maximum - START_POWER) * .24)
 
 func hit_foe(f, damage: float, knockback: Vector3) -> bool:
 	if f.blocks(knockback):
@@ -887,12 +889,16 @@ func hit_foe(f, damage: float, knockback: Vector3) -> bool:
 	return true
 
 func reward(f):
-	var value: int = f.maximum
+	var value := roundi(f.maximum / UNIT)
+	# Pay only newly crossed hundreds, including several from one kill.
+	var bonus := int((score + value) / 100) - int(score / 100)
+	var earned := int(value / 12) + bonus
 	score += value
-	coins += int(value / 12)
+	coins += earned
 	kills += 1
-	maximum = 100 + mini(60, int((kills - perfect.kills_at_return) / 4) * 5)
-	message("+%d score     +%d coins" % [value, int(value / 12)])
+	var advances := int((kills - perfect.kills_at_return) / 4)
+	maximum = minf(MAX_POWER, START_POWER + advances * 5. * UNIT)
+	message("+%d score     +%d coins" % [value, earned])
 	encounters.defeated(f)
 	retire_foe(f)
 	foes.erase(f)
@@ -984,9 +990,12 @@ func receive_damage(value: float, from_king := false, source: Variant = null):
 		message("The king broke your shield" if from_king and shield == 0 else "Shield absorbed a hit")
 		audio.play("parry")
 		return
+	audio.play("hurt")
+	lose_power(value, from_king)
+
+func lose_power(value: float, from_king: bool):
 	power = maxf(0.0, power - value)
 	rest = 3.0
-	audio.play("hurt")
 	if power <= 0.0:
 		if perfect_mode and not from_king and perfect.begin_revival(): return
 		finish_run()
@@ -1046,7 +1055,7 @@ func enemy_cut(f, dt: float):
 		if king: story.danger.hide()
 		f.impact_pause = .05 if king else .024
 		if not shield_covers(f.body.position): effects.mark(contact[0],delta.normalized())
-		receive_damage(maximum*.76 if king else Fighter.DAMAGE[f.kind],king,f.body.position)
+		receive_damage(maximum*.76 if king else Fighter.DAMAGE[f.kind] * UNIT,king,f.body.position)
 		return
 	if f.cut_time <= 0.:
 		f.lean = 0.
@@ -1249,6 +1258,7 @@ func check_shields():
 
 func finish_run(won := false):
 	if mode == "over": return
+	story.draining = false
 	story.fire.stop()
 	story.danger.hide()
 	mode = "over"
@@ -1363,19 +1373,11 @@ func tick_run(dir: Vector3, dt: float):
 	if perfect_mode and story.inside and not story.king_released:
 		perfect.tick(story.route(hero.position + story.origin()))
 	var waves_allowed := not story_run or (story.inside and not story.king_released)
-	if waves_allowed: spawn_in -= dt
-	if waves_allowed and spawn_in <= 0.0:
-		for i in range(foes.size() - 1, -1, -1):
-			if foes[i].fast() or not foes[i].role.is_empty(): continue
-			if foes[i].body.position.distance_squared_to(hero.position) > 324.0:
-				retire_foe(foes[i])
-				foes.remove_at(i)
-		spawn_wave()
-		spawn_in = maxf(3.4, 5.0 - kills * 0.045)
+	if waves_allowed: encounters.tick(self, dt)
 	rest = maxf(0.0, rest - dt)
 	if rest <= 0.0:
 		var recovery_rate := lerpf(6.0, 4.8, ground_speed / 4.8)
-		power = minf(maximum, power + recovery_rate * dt)
+		power = minf(maximum, power + recovery_rate * UNIT * dt)
 	for f in foes:
 		enemy_turn(f, dt)
 		if mode != "run": return

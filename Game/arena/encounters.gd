@@ -2,6 +2,7 @@ extends RefCounted
 
 const F = preload("res://arena/fighter.gd")
 const LIMIT := 5
+const MAX_COST := 10
 const ROTATION := [F.TWIN, F.HEALER, F.IRON, F.KNIGHT]
 
 var pursuer: F
@@ -49,41 +50,63 @@ func palace_open(game) -> bool:
 			return false
 	return true
 
-func wave(game):
-	if game.foes.size() >= LIMIT: return
+func tick(game, dt: float):
+	game.spawn_in -= dt
+	if game.spawn_in > 0.: return
+	# Free slots only after a trailing soldier is completely out of sight.
+	for i in range(game.foes.size() - 1, -1, -1):
+		var f: F = game.foes[i]
+		if f.fast() or not f.role.is_empty(): continue
+		var offset: Vector3 = f.body.position - game.hero.position
+		if offset.length_squared() < 100.: continue
+		if offset.length_squared() < 484. and offset.dot(movement) >= 0.: continue
+		if not game.outside_arena_view(f.body.position): continue
+		game.retire_foe(f)
+		game.foes.remove_at(i)
+	if not wave(game):
+		game.spawn_in = .25
+		return
+	var interval := lerpf(2.1, 1.4, clampf(movement.length() / 4.8, 0., 1.))
+	if game.power < game.maximum * .36: interval += .65
+	game.spawn_in = interval * game.run_rng.randf_range(.9, 1.1)
+
+func wave(game) -> bool:
+	if game.foes.size() >= LIMIT: return false
 	var budget := clampi(1 + int(game.kills / 4) + int(game.timer / 65.), 1, 9)
 	if game.power < game.maximum * .36: budget = maxi(1, budget - 2)
 	var active := 0
 	for foe in game.foes: active += F.COST[foe.kind]
 	# Keep regular waves running, with at most one fast soldier on the field.
-	if pursuer == null and game.wave >= next_pursuit:
-		if active > 2: return
+	var due: bool = pursuer == null and game.wave >= next_pursuit
+	if due and active + F.COST[next_kind] <= MAX_COST:
 		send_pursuer(game, next_kind)
 		game.wave += 1
-		return
-	budget = mini(budget, 10 - active)
-	if budget <= 0: return
-	var angle: float = game.run_rng.randf() * TAU
-	for i in 3:
-		if budget <= 0 or game.foes.size() >= LIMIT: break
-		var kind := F.LIGHT
-		if game.wave % 2 == 1:
-			kind = F.HEAVY if budget >= 4 else (F.MEDIUM if budget >= 2 else F.LIGHT)
-		elif budget >= 5: kind = F.MEDIUM
-		if i == 0 and game.wave >= 3 and game.wave % 2 == 1:
+		return true
+	budget = mini(budget, MAX_COST - active)
+	if budget <= 0: return false
+	var kind := F.LIGHT
+	if not due and game.wave % 2 == 1:
+		kind = F.HEAVY if budget >= 4 else (F.MEDIUM if budget >= 2 else F.LIGHT)
+		if game.wave >= 3 and game.wave % 6 != 1:
 			for offset in ROTATION.size():
 				var idx := (specialist + offset) % ROTATION.size()
 				var pick: int = ROTATION[idx]
 				if F.COST[pick] > budget: continue
-				if pick == F.HEALER and game.foes.is_empty() and budget == F.COST[pick]: continue
+				if pick == F.HEALER and game.foes.is_empty(): continue
 				if game.foes.any(func(other): return other.kind == pick): continue
 				kind = pick
 				specialist = (idx + 1) % ROTATION.size()
 				break
-		var a := angle + i * .74
-		game.add_foe(kind, game.offscreen_enemy_spawn(Vector3(cos(a), 0., sin(a))))
-		budget -= F.COST[kind]
+	elif not due and budget >= 5 and game.wave % 4 == 0:
+		kind = F.MEDIUM
+	# Send one soldier at a time. Slower ranks can only intercept a runner from ahead.
+	var ray := Vector3.FORWARD.rotated(Vector3.UP, game.run_rng.randf() * TAU)
+	if movement.length() > 1.:
+		var flank := 1. if game.wave % 2 == 0 else -1.
+		ray = movement.normalized().rotated(Vector3.UP, flank * game.run_rng.randf_range(.06, .17))
+	game.add_foe(kind, game.offscreen_enemy_spawn(ray))
 	game.wave += 1
+	return true
 
 func heal(game, f: F):
 	var patient: F
@@ -95,7 +118,7 @@ func heal(game, f: F):
 			missing = other.maximum - other.power
 			patient = other
 	if patient == null: return
-	patient.power += minf(missing, 12.)
+	patient.power += minf(missing, 12. * F.UNIT)
 	patient.healing = .7
 	f.healing = .7
 	f.special_wait = 4.
