@@ -13,6 +13,7 @@ var special_wait := 0.
 var dash_left := 0.
 var dash_prep := 0.
 var healing := 0.
+var chilled := 0.
 var cloak := 0.
 var flank_left := 0.
 var cloaked_materials: Dictionary = {}

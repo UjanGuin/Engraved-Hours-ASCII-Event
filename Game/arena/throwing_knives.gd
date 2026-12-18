@@ -1,4 +1,5 @@
 extends Node3D
+const PICKUP_NOTICE := "3 throwing knives collected   •   Q to throw"
 
 const PRICE := 30
 const STOCK := 3
@@ -92,7 +93,7 @@ func check_purchase():
 		owned = true
 		stall.hide()
 		game.audio.play("found")
-		game.message("3 throwing knives collected   •   Q to throw", 2.6)
+		game.message(PICKUP_NOTICE, 2.6)
 	elif near and not at_stall:
 		game.message("3 throwing knives cost 30 coins")
 	at_stall = near
@@ -100,7 +101,7 @@ func check_purchase():
 func throw_knife():
 	if game.mode != "run" or cooldown > 0.0 or game.swing > 0.0: return
 	if count == 0:
-		if owned: game.message("No knives left")
+		if owned: return
 		elif game.perfect_mode: game.message("Knives appear with 831 m left" if not stall.visible else "Walk over the knives with 30 coins")
 		else: game.message("Find throwing knives near the start" if game.story_run else "Find throwing knives forward and left of spawn")
 		return
@@ -111,6 +112,7 @@ func throw_knife():
 	game.facing = direction
 	game.face(game.hero, direction, 1.0)
 	count -= 1
+	if game.notice == PICKUP_NOTICE: game.notice_time = 0.
 	cooldown = INTERVAL
 	var shot := Flight.new()
 	shot.direction = direction

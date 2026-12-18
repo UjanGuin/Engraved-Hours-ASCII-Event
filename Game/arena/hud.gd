@@ -151,6 +151,7 @@ func _draw():
 		if Rect2(20, 18, size.x - 40, size.y - 118).has_point(p):
 			var danger: bool = f.windup or f.dash_prep > 0.
 			var tint := RED if danger else (MINT if f.healing > 0. else (GOLD if f.fast() else MUTED))
+			if f.chilled > 0. and not danger: tint = Color("#66d7ff")
 			var label := ("+" if f.healing > 0. else "") + str(ceili(f.power))
 			if f.kind >= Fighter.SCOUT:
 				label = Fighter.NAMES[f.kind] + "  " + label
@@ -194,7 +195,7 @@ func _draw():
 		var p: Vector2 = game.screen_pos(game.pistol.ammo_crate.position + Vector3.UP * 0.85)
 		if Rect2(70, 125, size.x - 140, size.y - 220).has_point(p):
 			words(p + Vector2(-66, 0), "10 ROUNDS · 6", 15, GOLD)
-	if game.knives.owned:
+	if game.knives.count > 0:
 		words(Vector2(42, 260), "KNIVES  %d  ·  Q to throw" % game.knives.count, 17, GOLD)
 	elif game.knives.stall.visible:
 		var p: Vector2 = game.screen_pos(game.knives.stall.position + Vector3.UP)
@@ -213,7 +214,8 @@ func _draw():
 		var p:= Vector2((size.x - width) * 0.5, size.y - 98)
 		draw_rect(Rect2(p - Vector2(12, 21), Vector2(width + 24, 34)), BLACK)
 		words(p, game.notice, 19, WHITE)
-	words(Vector2(36, size.y - 35), "WASD  Move    Click  Attack    P  Switch    Space  Dash    Right click  Shield    Q  Knife    G  Hide    Esc  Pause", 16, MUTED)
+	var knife_hint := "    Q  Knife" if game.knives.count > 0 else ""
+	words(Vector2(36, size.y - 35), "WASD  Move    Click  Attack    P  Switch    Space  Dash    Right click  Shield%s    G  Hide    Esc  Pause" % knife_hint, 16, MUTED)
 	if game.perfect_mode:
 		var run = game.perfect
 		var status := "No checkpoint"

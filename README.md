@@ -19,6 +19,10 @@ After the fight, the camera follows the reunion from a corner of the courtyard a
 
 Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare four outfits from the same angle. Your choice carries into both modes and does not change your strength.
 
+Click the **coin** in the top-right corner to open the Armoury. Each profile starts with 50 coins. Your unspent coins go into the Armoury when a run ends or you close the game. Each new run starts with its own empty purse for field purchases.
+
+Select a sword to preview its power, buy it, then choose **Equip**. First Steel is included. Five more swords cost 500 to 1,800 coins, and each sword can reach level 3. Your balance, swords, upgrades and equipped blade are saved on this computer.
+
 ![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
 
 ## Play on Windows

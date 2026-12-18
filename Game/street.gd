@@ -76,6 +76,7 @@ func equip_sword(arm: Node3D):
 	for side in [-1, 1]:
 		part(hilt, "box", Vector3(side * 0.16, 0.17, 0), Vector3(0.35, 0.09, 0.11), BRASS, Vector3(0, 0, side * 0.18))
 	var blade:= MeshInstance3D.new()
+	blade.name = "Blade"
 	blade.mesh = blade_mesh()
 	var steel:= StandardMaterial3D.new()
 	steel.albedo_color = Color("#e0e9f1")

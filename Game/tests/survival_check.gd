@@ -36,6 +36,7 @@ func practice():
 func verify():
 	verify_play_counts()
 	verify_title_angles()
+	verify_armoury()
 	verify_frame_pacing()
 	verify_footwork()
 	verify_specialists()
@@ -178,6 +179,82 @@ func verify():
 	expect(g.mode == "over", "Death ends the run")
 	practice()
 	expect(g.score == 0 and g.coins == 0 and g.power == 100 and not g.hidden_now, "Restart clears run state")
+
+func verify_armoury():
+	var path := "user://armoury-test-%d.cfg" % OS.get_process_id()
+	var inventory = g.armoury
+	g.load_stats(path)
+	expect(inventory.balance == 50 and inventory.price(1) == 500, "Welcome credit and first unlock")
+	g.ui.layer.get_node("Wallet").pressed.emit()
+	var store = g.ui.layer
+	store.cards[1].pressed.emit()
+	expect(g.mode == "store" and store.buy.disabled, "Wallet opens the store and disables unaffordable items")
+	expect(not inventory.transact(1,false,g.save_stats), "Unowned swords cannot be equipped")
+	press_key(KEY_ESCAPE)
+	expect(g.mode == "title", "Escape closes the armoury")
+	practice()
+	g.coins = 456
+	g.hero.position = g.shops[4].position
+	g.check_shields()
+	g.finish_run()
+	g.finish_run()
+	expect(inventory.balance == 500, "Only leftover coins transfer and each run transfers once")
+	g.title_screen()
+	g.ui.layer.get_node("Wallet").pressed.emit()
+	store = g.ui.layer
+	store.cards[1].pressed.emit()
+	expect(not inventory.transact(1,true,func(): return false) and inventory.balance == 500 and inventory.levels[1] == 0, "A failed save cancels the purchase")
+	store.buy.pressed.emit()
+	store.equip.pressed.emit()
+	expect(inventory.balance == 0 and inventory.equipped == 1 and g.skin.wisps.visible, "Buy and equip Frostveil from its card")
+	g.save_stats(path)
+	inventory.balance = 54
+	inventory.equipped = 0
+	g.load_stats(path)
+	expect(inventory.balance == 0 and inventory.equipped == 1 and inventory.levels[1] == 1, "A zero wallet stays empty and the equipped sword persists")
+	inventory.balance = 1500
+	store.render()
+	store.buy.pressed.emit()
+	store.buy.pressed.emit()
+	expect(inventory.balance == 0 and inventory.levels[1] == 3 and store.buy == null, "Both upgrades deduct their listed cost and cap at level three")
+	g.save_stats(path)
+	inventory.levels[1] = 1
+	g.load_stats(path)
+	expect(inventory.levels[1] == 3 and inventory.power_value() == 40., "Upgraded powers persist")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	practice()
+	var foe = g.add_foe(F.MEDIUM,Vector3.FORWARD*2.)
+	inventory.strike(g,foe,2.,Vector3.ZERO)
+	expect(foe.chilled == 2., "Frostveil chills the target")
+	g.enemy_turn(foe,2.)
+	expect(foe.chilled == 0., "Frostveil wears off")
+	inventory.balance = 10000
+	for i in range(2,6):
+		inventory.transact(i,true,g.save_stats)
+		inventory.transact(i,false,g.save_stats)
+		practice()
+		match i:
+			2:
+				g.dash(Vector3.RIGHT)
+				expect(g.dash_cooldown == 6., "Duskwing reduces dash cooldown")
+			3:
+				g.power = 80.
+				inventory.strike(g,g.add_foe(F.LIGHT,Vector3.RIGHT*2.),30.,Vector3.ZERO)
+				expect(g.power == 85., "Jade Oath restores power on a sword kill")
+			4:
+				foe = g.add_foe(F.MEDIUM,Vector3.RIGHT*2.)
+				for j in 3: inventory.strike(g,foe,5.,Vector3.ZERO)
+				expect(foe.power == 25., "Emberfall adds damage every third hit")
+			5:
+				for j in 10: inventory.strike(g,g.add_foe(F.LIGHT,Vector3.RIGHT*2.),30.,Vector3.ZERO)
+				expect(g.stored_shields == 1, "Sunward earns a shield for ten kills")
+	g.knives.owned = true
+	g.knives.count = 0
+	g.notice = ""
+	g.knives.throw_knife()
+	expect(g.notice == "", "No empty knife message")
+	g.armoury = g.Armoury.new()
+	g.title_screen()
 
 func verify_sword_styles():
 	practice()

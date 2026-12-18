@@ -6,6 +6,12 @@ const Story = preload("res://arena/palace_story.gd")
 const RunMap = preload("res://arena/run_map.gd")
 const Knives = preload("res://arena/throwing_knives.gd")
 const FrostShield = preload("res://arena/frost_shield.gd")
+const Armoury = preload("res://arena/armoury.gd")
+const Store = preload("res://arena/sword_store.gd")
+const BladeSkin = preload("res://arena/blade_skin.gd")
+var armoury := Armoury.new()
+var skin := BladeSkin.new()
+var banked := true
 var encounters := preload("res://arena/encounters.gd").new()
 const PITCH = Vector3(7.8, 6.7, 15.5)
 const GRID = 13.0
@@ -129,20 +135,37 @@ func _ready():
 
 func load_stats(path := STATS_FILE):
 	var cfg := ConfigFile.new()
-	if cfg.load(path) != OK: return
+	var status := cfg.load(path)
+	if status != OK and status != ERR_FILE_NOT_FOUND: return
 	best = cfg.get_value("run", "best", 0)
 	wins = cfg.get_value("run", "wins", 0)
+	armoury.read_config(cfg)
+	if not cfg.has_section_key("armoury","coins"): save_stats(path)
 
-func save_stats(path := STATS_FILE):
-	if in_test and path == STATS_FILE: return
+func save_stats(path := STATS_FILE) -> bool:
+	if in_test and path == STATS_FILE: return true
 	var cfg := ConfigFile.new()
 	var status := cfg.load(path)
 	if status != OK and status != ERR_FILE_NOT_FOUND:
 		push_warning("Could not read existing player stats.")
-		return
+		return false
 	cfg.set_value("run", "best", best)
 	cfg.set_value("run", "wins", wins)
-	if cfg.save(path) != OK: push_warning("Could not save player stats.")
+	armoury.write_config(cfg)
+	var temp := path + ".tmp"
+	if cfg.save(temp) != OK or DirAccess.rename_absolute(temp,path) != OK:
+		push_warning("Could not save player stats.")
+		return false
+	return true
+
+func bank_run():
+	if banked: return
+	banked = true
+	armoury.balance += coins
+	save_stats()
+
+func _exit_tree():
+	if not in_test: bank_run()
 
 func setup_cast():
 	var ground:= PlaneMesh.new()
@@ -183,6 +206,7 @@ func setup_cast():
 	street.add_child(effects)
 	street.add_child(pistol)
 	pistol.setup(self)
+	skin.setup(pistol.sword)
 	street.add_child(knives)
 	knives.setup(self)
 	street.add_child(frost_shield)
@@ -282,7 +306,18 @@ func title_screen():
 	stack.add_child(ui.text("Play sessions and first plays are counted automatically via Supabase.", 14, ui.MUTE, ui.normal, true))
 	camera_view(1.0, true)
 	create_outfit_controls()
+	skin.apply(armoury)
+	Store.add_wallet(self)
 	hud.queue_redraw()
+
+func open_store():
+	if mode != "title": return
+	mode = "store"
+	ui.clear_screen()
+	var shop := Store.new()
+	shop.game = self
+	ui.layer = shop
+	ui.stretch(shop,ui)
 
 func build_costumes(body: Node3D):
 	for i in COSTUME_NAMES.size():
@@ -445,6 +480,8 @@ func begin(with_story := false, with_hard := false, with_perfect := false):
 	score = 0
 	kills = 0
 	coins = 0
+	banked = false
+	armoury.progress = 0
 	maximum = 100
 	power = maximum
 	clear_shield()
@@ -748,6 +785,8 @@ func try_clash(only_foe = null) -> bool:
 		if spark == null: continue
 		cut_landed = true
 		foe.landed = true
+		if armoury.equipped == Armoury.STEEL:
+			cooldown_left = maxf(0.,cooldown_left-armoury.power_value())
 		foe.impact_pause = .055
 		foe.push(hero.position.direction_to(foe.body.position) * .08)
 		if foe.role == "king": story.danger.hide()
@@ -824,7 +863,7 @@ func blade_contact(phase: float)->bool:
 	if first==null: return false
 	var push:=hero.position.direction_to(first.body.position)
 	var damage := sword_aim.damage(first,hit_spot,sword_damage(),maximum)
-	if hit_foe(first,damage,push*.26): effects.mark(hit_spot,push)
+	if armoury.strike(self,first,damage,push*.26): effects.mark(hit_spot,push)
 	return true
 
 func sword_damage() -> float:
@@ -860,6 +899,7 @@ func reward(f):
 	if story_run: story.defeated(f.role)
 
 func set_ink(t: float):
+	skin.fade(t)
 	coat.cloth.set_shader_parameter("fade",t)
 	camouflage = t
 	for mat: StandardMaterial3D in coat_colors:
@@ -1041,6 +1081,7 @@ func approach_direction(f, direction: Vector3) -> Vector3:
 	return (direction + side * clampf(dodge, -1.4, 1.4)).normalized()
 
 func footwork(f, delta: Vector3, gap: float, pace: float, dt: float):
+	if f.chilled > 0.: pace *= 1. - armoury.power_value() / 100.
 	var king: bool = f.role == "king"
 	var accel: float = 5.8 if king else [15., 12., 9.][f.tier]
 	if f.fast(): accel = 32.
@@ -1085,6 +1126,7 @@ func react_to_impact(f, dt: float):
 		story.danger.position = f.body.position + Vector3.UP * .035
 
 func enemy_turn(f, dt: float):
+	f.chilled = maxf(0., f.chilled-dt)
 	if f.role == "king":
 		king_turn(f, dt)
 		return
@@ -1212,8 +1254,8 @@ func finish_run(won := false):
 	mode = "over"
 	if score > best and not story_run:
 		best = score
-		save_stats()
-	var result := "%d kills     %d score     %d coins" % [kills, score, coins]
+	bank_run()
+	var result := "%d kills     %d score     %d coins saved" % [kills, score, coins]
 	if won: result = "You and Lini left the palace together.\n\n" + result
 	elif story_run and story.king != null and power <= 0: result = "The Demon King ended your run.\n\n" + result
 	elif not story_run: result += "\nPersonal best   %d" % best
@@ -1228,6 +1270,8 @@ func dash(dir:Vector3):
 	dash_direction=dir.normalized() if not dir.is_zero_approx() else facing
 	dash_left=DASH_TIME
 	dash_cooldown=DASH_COOLDOWN
+	if armoury.equipped == Armoury.DUSK and not pistol.equipped:
+		dash_cooldown -= armoury.power_value()
 
 func recenter_world():
 	var shift := hero_cell()
@@ -1383,7 +1427,10 @@ func _input(event):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
-			if mode == "run":
+			if mode == "store":
+				title_screen()
+				get_viewport().set_input_as_handled()
+			elif mode == "run":
 				reveal()
 				mode = "pause"
 				ui.page("ENGRAVED HOURS", "Paused", "Power returns after a few seconds without taking damage.", [["Resume", resume_run, true], ["End run", finish_run]])

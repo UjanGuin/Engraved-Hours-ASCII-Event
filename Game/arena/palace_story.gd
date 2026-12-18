@@ -327,7 +327,7 @@ func defeated(role: String):
 	elif role == "king" and game.mode == "run" and game.story_run:
 		# The fight is won even if the player closes during the reunion.
 		game.wins += 1
-		game.save_stats()
+		game.bank_run()
 		fire.stop()
 		king = null
 		danger.hide()
