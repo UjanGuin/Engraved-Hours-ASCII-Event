@@ -5,7 +5,7 @@ const NAMES := ["First Steel", "Frostveil", "Duskwing", "Jade Oath", "Emberfall"
 const KEYS := ["steel", "frost", "dusk", "jade", "ember", "sun"]
 const COLORS := [Color("#c4d0de"), Color("#66d7ff"), Color("#bd93ff"), Color("#52e1b0"), Color("#ff7748"), Color("#ffd063")]
 const PRICES := [
-	[0, 500, 700], [500, 600, 900], [750, 850, 1200],
+	[0, 200, 280], [500, 600, 900], [750, 850, 1200],
 	[1000, 1150, 1600], [1350, 1500, 2100], [1800, 2000, 2700]
 ]
 const UNIT := preload("res://arena/fighter.gd").UNIT

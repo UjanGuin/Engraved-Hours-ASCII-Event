@@ -97,7 +97,8 @@ func render():
 	add_child(sheet)
 	layout()
 	var ui = game.ui
-	button(sheet,Rect2(0,0,116,44),"‹ Back",game.title_screen)
+	var back := button(sheet,Rect2(0,5,84,34),"‹ Back",game.title_screen)
+	back.add_theme_font_size_override("font_size",16)
 	var amount := str(inventory.balance)
 	var amount_width: float = ui.mono.get_string_size(amount,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
 	sheet.draw.connect(Art.coin.bind(sheet,Vector2(CONTENT.x-amount_width-19.,22.),10.))

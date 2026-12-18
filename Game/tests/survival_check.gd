@@ -131,9 +131,12 @@ func verify():
 	advance(0.4)
 	camo_key(false)
 	expect(g.cooldown_left == 0 and g.hero.visible, "Aborted fade costs no charge")
+	g.receive_damage(5.)
+	var wounded: float = g.power
 	camo_key(true)
-	advance(1.4)
+	advance(.5)
 	expect(g.hidden_now and not g.hero.visible, "Stationary hold activates camouflage")
+	expect(g.power > wounded, "Camouflage begins recovery immediately after taking damage")
 	expect( not heavy.windup, "Attackers lose a hidden target")
 	var before: float = g.power
 	advance(1.0)
@@ -191,6 +194,7 @@ func verify_armoury():
 	var inventory = g.armoury
 	g.load_stats(path)
 	expect(inventory.balance == 50 and inventory.price(1) == 500, "Welcome credit and first unlock")
+	expect(inventory.price(0) == 200 and inventory.PRICES[0][2] == 280, "First Steel upgrade prices")
 	g.ui.layer.get_node("Wallet").pressed.emit()
 	var store = g.ui.layer
 	store.cards[1].pressed.emit()
@@ -785,6 +789,11 @@ func verify_story():
 		expect(g.story.gate_push > .3 and not g.story.inside, "Both leaves move under pressure")
 		advance(1.2, g.story.forward)
 		expect(g.story.inside and g.story.gate_push == 1.0 and g.story_zoom_locked, "Pushing admits the player")
+		g.hero.position = g.story.local(g.story.GATE + Vector2(0.,21.))
+		g.zoom = 8.6
+		g.camera_view(1.,true)
+		var parapet: Vector3 = g.story.gate.position + Vector3.UP * 6.1
+		expect(g.camera.is_position_in_frustum(parapet), "Gate parapet stays in frame until it scrolls away")
 	g.spawn_in = 9999.0
 	g.clean_foes()
 	travel(168.9, -120)
@@ -954,6 +963,7 @@ func verify_fire_and_cloth():
 	var initial_zoom: float = g.zoom
 	for i in 24: click(MOUSE_BUTTON_WHEEL_DOWN)
 	expect(g.zoom == g.PALACE_PANORAMA and g.story.mansion.visible, "Manual panorama available at the final fight")
+	expect(not g.story.waterfront.visible and g.floor_mesh.visible, "The sea is hidden during combat, even at full zoom")
 	g.zoom = initial_zoom
 	var fire = g.story.fire
 	expect(fire.until_burst >= 5.0 and fire.until_burst <= 9.0, "King starts a 5–9 second fire cycle")
@@ -976,7 +986,9 @@ func verify_fire_and_cloth():
 	expect(g.power == 20, "A fresh fire can hit again")
 	g.story.defeated("king")
 	expect(not fire.visible and is_inf(fire.until_burst), "Victory clears the fire")
+	expect(g.story.waterfront.is_visible_in_tree() and not g.floor_mesh.visible, "The ending reveals the sea beyond the walls")
 	practice()
+	expect(not g.story.waterfront.visible and g.floor_mesh.visible, "Returning to Practice restores the arena floor")
 	var grass: Vector3 = g.bushes.clumps[0]
 	var contact: Vector3 = g.bushes.brush_at(Vector3(grass.x,0,grass.z), .5)
 	expect(contact.y > .5, "A grass clump lifts the hem")

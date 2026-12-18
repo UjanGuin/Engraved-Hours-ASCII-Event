@@ -53,6 +53,7 @@ const BODY_RADIUS:= 0.48
 const LEG_EXTENSION := .18
 const PLAYER_CENTER := 1.14 + LEG_EXTENSION * .5
 const HIDDEN_SECONDS:= 3.0
+const CAMOUFLAGE_FADE := .5
 var stored_shields:= 0
 var shield:= 0
 var shield_left:= 0.0
@@ -306,7 +307,6 @@ func title_screen():
 	var victories := ui.text("Wins: %d" % wins, 20, ui.GOLD, ui.mono)
 	victories.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	footer.add_child(victories)
-	stack.add_child(ui.text("Play sessions and first plays are counted automatically via Supabase.", 14, ui.MUTE, ui.normal, true))
 	camera_view(1.0, true)
 	create_outfit_controls()
 	skin.apply(armoury)
@@ -580,7 +580,10 @@ func camera_view(dt: float, snap:= false):
 	# Only manual zoom beyond the usual limit opens the palace panorama.
 	var wide := maxf(0.0, camera.size - 9.0)
 	var target := camera_at + Vector3.UP * (wide * .36)
-	camera.position = target + PITCH * (1.0 + wide * .09)
+	# Leave room between the orthographic near plane and the gate parapet
+	# until the entire wall has scrolled past the bottom of the view.
+	var clearance := 2.0 if story_run else 1.0
+	camera.position = target + PITCH * (clearance + wide * .09)
 	camera.far = 120.0 + wide * 4.0
 	camera.look_at(target, Vector3.UP)
 	var tremor := story.camera_shake(dt) if story_run and not snap else Vector2.ZERO
@@ -935,10 +938,11 @@ func stealth(dir: Vector3, dt: float):
 		return
 	if not holding_camo: return
 	idle_time += dt
-	var t:= clampf((idle_time - 0.48) / 0.82, 0.0, 1.0)
+	var t := smoothstep(0., CAMOUFLAGE_FADE, idle_time)
 	if absf(t - camouflage) > 0.024 or (t == 1.0 and not hidden_now): set_ink(t)
 	if t == 1.0 and not hidden_now:
 		hidden_now = true
+		rest = 0.
 		hidden_left = HIDDEN_SECONDS
 		cooldown_left = CAMOUFLAGE_COOLDOWN
 		last_seen = hero.position

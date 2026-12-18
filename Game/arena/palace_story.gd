@@ -29,6 +29,8 @@ var forward: Vector3
 var right: Vector3
 var gate := Node3D.new()
 var mansion := Node3D.new()
+var waterfront := Node3D.new()
+var sea := ShaderMaterial.new()
 var doors: Array[Node3D] = []
 var mansion_walls: Array[Rect2] = []
 var wall_sections: Array[Node3D] = []
@@ -69,6 +71,7 @@ func setup(host):
 	build_shadow()
 	for index in 17:
 		var section := Node3D.new()
+		section.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(section)
 		wall_sections.append(section)
 		box(section, Vector3(0, 2.7, 0), Vector3(4.3, 5.4, .95), STONE)
@@ -103,7 +106,11 @@ func build_gate():
 	box(gate, Vector3(0, 6.1, 0), Vector3(7.4, .2, 1.65), EDGE)
 
 func build_mansion():
-	Palace.new().build(game.street, mansion)
+	var palace := Palace.new()
+	palace.build(game.street, mansion)
+	mansion.add_child(waterfront)
+	waterfront.hide()
+	palace.build_waterfront(game.street, waterfront, game.slate, sea)
 	# The opening is a real passage. Only the two wings and rear hall block motion.
 	for x in [-Palace.HALF, Palace.ENTRY]:
 		mansion_walls.append(Rect2(x, MANSION.y - Palace.FRONT, Palace.HALF - Palace.ENTRY, Palace.FRONT + Palace.REAR))
@@ -151,6 +158,8 @@ func wall_depth(x: float) -> float:
 
 func reset(active: bool):
 	game.engraving.set_shader_parameter("reunion", false)
+	waterfront.hide()
+	game.floor_mesh.show()
 	hero_shadow.hide()
 	fire.stop()
 	visible = active
@@ -215,7 +224,9 @@ func refresh_geometry(force := false):
 		var slope := (wall_depth(middle + 2) - wall_depth(middle - 2)) * .25
 		var along := (right + forward * slope).normalized()
 		section.basis = Basis(along, Vector3.UP, along.cross(Vector3.UP))
-		section.visible = absf(at.y - wall_depth(middle)) < 65.0
+		# Let the camera cull distant sections. The player can walk back to
+		# this wall without changing the horizontal band.
+		section.show()
 
 func limit_motion(from: Vector3, to: Vector3, radius: float) -> Vector3:
 	var b := route(to + origin())
@@ -369,6 +380,9 @@ func defeated(role: String):
 		game.reveal()
 		game.clear_shield()
 		game.mode = "ending"
+		game.floor_mesh.hide()
+		waterfront.show()
+		sea.set_shader_parameter("clock", 0.)
 		game.engraving.set_shader_parameter("reunion", true)
 		game.pistol.equip(false)
 		game.pistol.sword.hide()
@@ -409,24 +423,26 @@ func frame_reunion(camera: Camera3D):
 	var focus := reunion + forward * (3.45 * (1. - meet) - 8.1 * leave) + Vector3.UP * 1.2
 	# Interpolate on a log scale so the apparent size changes gradually.
 	# Favour the couple early, then let the spires come into the shot.
-	var reveal := smoothstep(0., 1., pow(progress, 1.55))
-	var distance := 19.5 * pow(193. / 19.5, reveal)
-	var pullback := (distance - 19.5) / (193. - 19.5)
-	focus = focus.lerp(local(MANSION + Vector2(0., 32.)) + Vector3.UP * 16., pullback)
+	var reveal := smoothstep(0., 1., pow(progress, 1.4))
+	var distance := 19.5 * pow(284. / 19.5, reveal)
+	var pullback := inverse_lerp(19.5, 284., distance)
+	focus = focus.lerp(local(MANSION + Vector2(0., 38.)) + Vector3.UP * 12., pullback)
 	var aspect: float = game.size.x / maxf(game.size.y, 1.)
-	var framing := maxf(1., lerpf(1.12, 1.5, reveal) / aspect)
+	var framing := clampf(lerpf(1.12, 1.5, reveal) / aspect, 1., 1.85)
 	if camera.projection != Camera3D.PROJECTION_PERSPECTIVE:
-		camera.fov = 30.
 		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	# Fit narrow windows by widening the lens without speeding up the orbit.
+	camera.fov = rad_to_deg(2. * atan(tan(deg_to_rad(15.)) * framing))
 	camera.near = 1. + 4. * pullback
-	camera.far = 440. * framing
+	camera.far = 920. * framing
 	camera.h_offset = 0.
 	camera.v_offset = 0.
-	camera.position = focus + (direction + Vector3.UP * (.44 + .09 * reveal)) * distance * framing
+	camera.position = focus + (direction + Vector3.UP * (.44 + .20 * reveal)) * distance
 	camera.look_at(focus, Vector3.UP)
 
 func tick_ending(dt: float):
 	ending_time += dt
+	sea.set_shader_parameter("clock", ending_time)
 	game.timer += dt
 	var before: Vector3 = game.hero.position
 	advance_caption(dt)

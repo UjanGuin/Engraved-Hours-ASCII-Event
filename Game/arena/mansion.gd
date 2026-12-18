@@ -6,6 +6,9 @@ const FRONT := 3.6
 const REAR := 96.0
 const HALL := 3.6
 const ENTRY := 3.65
+const WALL_X := HALF + 18.
+const WALL_REAR := REAR + 16.
+const WALL_LENGTH := 352.
 const STONE := Color("#53566c")
 const SHADE := Color("#222236")
 const TRIM := Color("#998d81")
@@ -212,6 +215,59 @@ func keep():
 	for side in [-1.,1.]:
 		tower(side*6.35,-29.65,34.,44.,2.1,4.5)
 	spire(0.,44.,-36.,14.,13.)
+
+func sea_wall(street: Node3D, parent: Node3D, length: float):
+	# Batch each run in its own local frame so the courses turn at the corners.
+	block(0,2.2,0,length,9.6,3.4,STONE)
+	block(0,.2,0,length,3.8,4.3,SHADE)
+	for y in [1.25, 2.65, 4.05, 5.15, 6.8]:
+		block(0,y,0,length,.18,3.75,TRIM)
+	for side in [-1.,1.]:
+		battlements(0,7.,side * 1.48,length)
+	var bays := roundi(length / 8.)
+	for i in bays:
+		var x := length * ((i + .5) / bays - .5)
+		block(x,2.35,0,1.4,8.7,4.8,STONE)
+		block(x,6.6,0,1.7,.46,5.,TRIM)
+		if i % 2 == 0:
+			for side in [-1.,1.]:
+				block(x,4.6,side * 2.42,.62,1.87,.2,SHADE)
+				block(x,4.6,side * 2.55,.32,1.4,.14,LIGHT)
+	flush(street,parent)
+
+func build_waterfront(street: Node3D, parent: Node3D, slate: ShaderMaterial, sea: ShaderMaterial):
+	var island := MeshInstance3D.new()
+	var paving := PlaneMesh.new()
+	paving.size = Vector2(2. * WALL_X, WALL_LENGTH)
+	island.mesh = paving
+	island.position.z = WALL_LENGTH * .5 - WALL_REAR
+	island.material_override = slate
+	parent.add_child(island)
+	var ocean := MeshInstance3D.new()
+	var surface := PlaneMesh.new()
+	surface.size = Vector2(3600.,3600.)
+	ocean.mesh = surface
+	ocean.position.y = -1.2
+	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.shader = preload("res://arena/sea.gdshader")
+	sea.set_shader_parameter("shore",Vector2(WALL_X,WALL_REAR))
+	ocean.material_override = sea
+	parent.add_child(ocean)
+	var rear := Node3D.new()
+	rear.position.z = -WALL_REAR
+	parent.add_child(rear)
+	sea_wall(street,rear,2. * WALL_X)
+	for side in [-1.,1.]:
+		var flank := Node3D.new()
+		flank.position = Vector3(side * WALL_X,0,island.position.z)
+		flank.rotation.y = side * PI * .5
+		parent.add_child(flank)
+		sea_wall(street,flank,WALL_LENGTH)
+	for side in [-1.,1.]:
+		for bay in 8:
+			tower(side * WALL_X,-WALL_REAR + bay * 44.,-2.,11.,7.4,5.6)
+		tower(side * 22.,-WALL_REAR,-2.,10.,6.5,4.9)
+	flush(street,parent)
 
 func build(street: Node3D, mansion: Node3D):
 	for side in [-1.,1.]: wing(side)
