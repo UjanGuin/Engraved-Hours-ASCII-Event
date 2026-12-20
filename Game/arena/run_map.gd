@@ -20,6 +20,7 @@ func _ready():
 	var stack: VBoxContainer = game.ui.vbox(panel, 10)
 	stack.add_child(game.ui.text("Route map" if game.story_run else "Arena map", 36, PAPER, game.ui.serif))
 	var subtitle := "Face the Truth  ·  1,000 km to the palace" if game.story_run else "Practice  ·  Arena and supplies"
+	if game.home.active: subtitle = "The Long Way Home  ·  900 km to the exit"
 	subtitle += "  ·  one more look remains" if game.map_looks == 1 else "  ·  this is your final look"
 	stack.add_child(game.ui.text(subtitle, 17, SILVER))
 	var chart := Control.new()
@@ -34,6 +35,7 @@ func _ready():
 
 func project(at: Vector2, world: Rect2, plot: Rect2) -> Vector2:
 	var uv := (at - world.position) / world.size
+	if game != null and game.home.active: uv = Vector2.ONE - uv
 	return plot.position + Vector2(uv.x, 1.0 - uv.y) * plot.size
 
 func label_box(baseline: Vector2, text_size: Vector2) -> Rect2:
@@ -70,9 +72,9 @@ func draw_clear_label(chart: Control, anchor: Vector2, value: String, color: Col
 
 func current_world_points(at: Vector2, origin: Vector3) -> Array[Vector2]:
 	var story = game.story
-	var points: Array[Vector2] = [Vector2.ZERO, at]
+	var points: Array[Vector2] = [game.home.START if game.home.active else Vector2.ZERO, at]
 	if game.story_run:
-		points.append(story.GATE)
+		points.append(story.gate_at())
 		points.append(story.MANSION)
 	if not game.pistol.owned: points.append(story.route(game.pistol.stall.position + origin))
 	if not game.knives.owned: points.append(story.route(game.knives.stall.position + origin))
@@ -90,7 +92,7 @@ func map_bounds(points: Array[Vector2]) -> Rect2:
 	if game.story_run:
 		low.x = minf(low.x, -22.0)
 		high.x = maxf(high.x, 22.0)
-		low.y = minf(low.y, -85.0)
+		low.y = minf(low.y, game.home.GATE.y - 85. if game.home.active else -85.0)
 		high.y = maxf(high.y, game.story.MANSION.y + 55.0)
 	else:
 		low -= Vector2(18, 18)
@@ -175,7 +177,7 @@ func draw_map(chart: Control):
 		var route_line := PackedVector2Array()
 		for step_id in range(41):
 			var t := float(step_id) / 40.0
-			var y := lerpf(story.GATE.y, story.MANSION.y, t)
+			var y := lerpf(story.gate_at().y, story.MANSION.y, t)
 			route_line.append(project(Vector2(0, y), world, plot))
 		chart.draw_polyline(route_line, Color("#5c482e"), 8.0, true)
 		for step_id in range(route_line.size() - 1):
@@ -183,7 +185,7 @@ func draw_map(chart: Control):
 
 	var entries: Array[Dictionary] = []
 	if game.story_run:
-		entries.append({"point": story.GATE, "kind": "gate", "name": "GATE"})
+		entries.append({"point": story.gate_at(), "kind": "gate", "name": "EXIT" if game.home.active else "GATE"})
 		entries.append({"point": story.MANSION, "kind": "mansion", "name": "PALACE"})
 	if not game.pistol.owned:
 		entries.append({"point": story.route(game.pistol.stall.position + origin), "kind": "pistol", "name": "PISTOL"})
@@ -194,7 +196,7 @@ func draw_map(chart: Control):
 	for pickup in game.shops:
 		if pickup.visible: entries.append({"point": story.route(pickup.position + origin), "kind": "shield", "name": ""})
 	entries.append({"point": at, "kind": "you", "name": "YOU"})
-	entries.append({"point": Vector2.ZERO, "kind": "spawn", "name": "START"})
+	entries.append({"point": game.home.START if game.home.active else Vector2.ZERO, "kind": "spawn", "name": "START"})
 
 	var used_symbols: Array[Rect2] = []
 	var label_jobs: Array[Dictionary] = []

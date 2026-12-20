@@ -82,6 +82,7 @@ func place_stall():
 
 func stall_route() -> Vector2:
 	if game.perfect_mode: return game.perfect.knife_route
+	if game.home.active: return game.home.START + Vector2(1.5,-game.home.DISTANCE * .14)
 	return game.story.KNIFE_STALL_ROUTE if game.story_run else PRACTICE_STALL
 
 func check_purchase():
@@ -135,9 +136,13 @@ func tick(dt: float):
 		var endpoint := start + shot.direction * distance
 		if game.story_run:
 			var clear_end: Vector3 = game.story.limit_motion(start, endpoint, .05)
-			first = clampf((clear_end - start).dot(shot.direction), 0.0, distance)
+			# A long journey repeatedly shifts the local origin. Avoid treating
+			# rounding in an unobstructed step as a wall hit.
+			if clear_end.distance_squared_to(endpoint) > .000001:
+				first = clampf((clear_end - start).dot(shot.direction), 0.0, distance)
 		var target = null
 		for foe in game.foes:
+			if foe.emerging > 0.: continue
 			var offset: Vector3 = foe.body.position - start
 			var along := offset.dot(shot.direction)
 			var radius: float = game.BODY_RADIUS * foe.body.scale.x + .05
@@ -150,6 +155,7 @@ func tick(dt: float):
 			first = entry
 			target = foe
 		if target != null:
+			if game.home.stage == "first": game.home.weapon = "Knife"
 			game.hit_foe(target, maxf(26. * game.UNIT, game.sword_damage() + 5. * game.UNIT), shot.direction * .16)
 		elif first >= distance:
 			shot.remaining -= distance

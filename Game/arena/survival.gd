@@ -91,6 +91,11 @@ var guard_ring: MeshInstance3D
 const STATS_FILE := "user://engraved-hours.cfg"
 var best:= 0
 var wins := 0
+const ReturnJourney = preload("res://arena/return_journey.gd")
+var home := ReturnJourney.new()
+var home_wins := 0
+var checkpoint := {}
+var shield_fx := preload("res://arena/shield_effects.gd").new()
 var walk_vector := Vector2.ZERO
 var run_rng:= RandomNumberGenerator.new()
 var in_test:= false
@@ -143,6 +148,9 @@ func load_stats(path := STATS_FILE):
 	if status != OK and status != ERR_FILE_NOT_FOUND: return
 	best = cfg.get_value("run", "best", 0)
 	wins = cfg.get_value("run", "wins", 0)
+	home_wins = cfg.get_value("run","home_wins",0)
+	var saved = cfg.get_value("run","home",{})
+	checkpoint = saved if ReturnJourney.valid_save(saved) else {}
 	armoury.read_config(cfg)
 	if not cfg.has_section_key("armoury","coins"): save_stats(path)
 
@@ -155,7 +163,11 @@ func save_stats(path := STATS_FILE) -> bool:
 		return false
 	cfg.set_value("run", "best", best)
 	cfg.set_value("run", "wins", wins)
+	cfg.set_value("run","home_wins",home_wins)
+	cfg.set_value("run","home",checkpoint)
 	armoury.write_config(cfg)
+	if home.active and home.original_weapon >= 0:
+		cfg.set_value("armoury","equipped",armoury.KEYS[home.original_weapon])
 	var temp := path + ".tmp"
 	if cfg.save(temp) != OK or DirAccess.rename_absolute(temp,path) != OK:
 		push_warning("Could not save player stats.")
@@ -262,6 +274,7 @@ func ring_mesh(inner: float, outer: float, arc: float, tint: Color) -> MeshInsta
 	return result
 
 func title_screen():
+	reset_home()
 	effects.clear()
 	coat.reset_motion()
 	pistol.reset()
@@ -290,12 +303,19 @@ func title_screen():
 	ui.gradient(panel, Color("#040608"), Color("#04060800"), true)
 	var stack:= VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 15)
-	ui.anchored(stack, ui.layer, 0, 0.5, 0, 0.5, 64, -230, 550, 250)
+	ui.anchored(stack, ui.layer, 0, 0.5, 0, 0.5, 64, -268, 675, 268)
 	stack.add_child(ui.text("Engraved Hours", 80, ui.PALE, ui.serif))
 	stack.add_child(ui.text("Simple auto-aims. Hard and Perfect use the cursor.\nPerfect has checkpoints and no map.", 18, ui.MUTE, ui.normal, true))
 	var buttons:= ui.vbox(stack, 8)
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	add_mode_choices(buttons, "Face the Truth", true)
+	add_mode_choices(buttons, "I   Face the Truth", true)
+	if wins > 0:
+		add_mode_choices(buttons, "II  The Long Way Home", true, true)
+		if not checkpoint.is_empty():
+			var resume := ui.button(buttons, "Continue Level II", continue_home)
+			shape_mode_button(resume,14,14)
+	else:
+		buttons.add_child(ui.text("Win Level I to unlock The Long Way Home",16,ui.MUTE,ui.normal))
 	add_mode_choices(buttons, "Practice", false)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 24)
@@ -304,7 +324,7 @@ func title_screen():
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	quit.custom_minimum_size.x = 90
 	shape_mode_button(quit, 15, 15)
-	var victories := ui.text("Wins: %d" % wins, 20, ui.GOLD, ui.mono)
+	var victories := ui.text("Wins: %d    Level II: %d" % [wins,home_wins], 18, ui.GOLD, ui.mono)
 	victories.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	footer.add_child(victories)
 	camera_view(1.0, true)
@@ -416,22 +436,23 @@ func update_outfit_controls(cursor: Vector2, dt: float):
 		facing = -hero.basis.z
 		face(hero, aim_direction(cursor), dt)
 
-func add_mode_choices(parent: Control, name: String, with_story: bool):
+func add_mode_choices(parent: Control, name: String, with_story: bool, second := false):
+	var action := begin_home if second else begin
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	parent.add_child(row)
 	var label := ui.text(name, 20, ui.PALE, ui.serif)
-	label.custom_minimum_size.x = 170
+	label.custom_minimum_size.x = 225
 	row.add_child(label)
-	var simple := ui.button(row, "Simple", begin.bind(with_story, false))
+	var simple := ui.button(row, "Simple", action.bind(with_story, false))
 	shape_mode_button(simple, 19, 3)
 	if with_story:
-		var perfect_button := ui.button(row, "Perfect", begin.bind(true, true, true), true)
+		var perfect_button := ui.button(row, "Perfect", action.bind(true, true, true), true)
 		var bold_font := ui.mono.duplicate() as SystemFont
 		bold_font.font_weight = 700
 		perfect_button.add_theme_font_override("font", bold_font)
 		shape_mode_button(perfect_button, 3, 3)
-	var hard := ui.button(row, "Hard", begin.bind(with_story, true))
+	var hard := ui.button(row, "Hard", action.bind(with_story, true))
 	shape_mode_button(hard, 3, 19)
 
 func shape_mode_button(button: Button, left_radius: int, right_radius: int):
@@ -448,7 +469,7 @@ func shape_mode_button(button: Button, left_radius: int, right_radius: int):
 func retire_foe(f):
 	encounters.release(f)
 	f.set_cloak(0.)
-	if f.role == "king" or reserve[f.kind].size() >= 5:
+	if f.role == "king" or f.corrupted or reserve[f.kind].size() >= 5:
 		f.body.queue_free()
 		return
 	f.body.hide()
@@ -461,7 +482,27 @@ func clean_foes():
 	for f in foes: retire_foe(f)
 	foes.clear()
 
-func begin(with_story := false, with_hard := false, with_perfect := false):
+func reset_home():
+	if home.active:
+		home.cleanup()
+		home = ReturnJourney.new()
+	shield_fx.reset()
+	guard_ring.scale = Vector3.ONE
+	frost_shield.scale = Vector3.ONE
+	engraving.set_shader_parameter("dawn",0.)
+
+func begin_home(_story: bool, hard: bool, perfect_run := false):
+	if wins <= 0: return
+	begin(true,hard,perfect_run,true)
+	home.start(self)
+
+func continue_home():
+	if wins <= 0 or checkpoint.is_empty(): return
+	begin(true,checkpoint.hard,checkpoint.perfect,true)
+	home.start(self,checkpoint)
+
+func begin(with_story := false, with_hard := false, with_perfect := false, returning := false):
+	reset_home()
 	stride = 0.
 	walk_vector = Vector2.ZERO
 	dash_left=0.
@@ -509,7 +550,7 @@ func begin(with_story := false, with_hard := false, with_perfect := false):
 	Cut.reset(hero)
 	reveal()
 	face(hero, facing, 1.0)
-	story.reset(story_run)
+	story.reset(story_run and not returning)
 	active_cell = Vector2i.ZERO
 	bushes.show()
 	bushes.populate(self)
@@ -518,7 +559,7 @@ func begin(with_story := false, with_hard := false, with_perfect := false):
 	else: message("Aim and left-click to swing your sword." if hard_mode else "Left-click to swing your sword.", 3.2)
 	camera_view(1.0, true)
 	street.reset_physics_interpolation()
-	if not perfect_mode: show_map()
+	if not perfect_mode and not returning: show_map()
 
 func message(value: String, duration:= 1.3):
 	notice = value
@@ -554,11 +595,15 @@ func move_input() -> Vector3:
 	elif not hard_mode and story_run and not story.inside and story.guards_left == 0:
 		heading = story.forward
 	var movement := story.right * side
+	if home.active:
+		movement = -movement
+		if not hard_mode: heading = -story.forward
 	if forward and not backward: movement += heading
 	elif backward and not forward: movement -= heading
 	return movement.normalized()
 
 func camera_view(dt: float, snap:= false):
+	if mode == "home_scene": return
 	if mode == "ending":
 		story.frame_reunion(camera)
 		engraving.set_shader_parameter("cell", 6. * ASCII_CELL_SCALE)
@@ -583,7 +628,12 @@ func camera_view(dt: float, snap:= false):
 	# Leave room between the orthographic near plane and the gate parapet
 	# until the entire wall has scrolled past the bottom of the view.
 	var clearance := 2.0 if story_run else 1.0
-	camera.position = target + PITCH * (clearance + wide * .09)
+	var pitch := PITCH.rotated(Vector3.UP,PI) if home.active else PITCH
+	# On the way out the palace is behind the camera. Keep its arch out
+	# of the near plane without changing magnification or aiming angles.
+	var distance := pitch.length() * (clearance + wide * .09)
+	if home.active: distance = minf(distance,11. + wide * .65)
+	camera.position = target + pitch.normalized() * distance
 	camera.far = 120.0 + wide * 4.0
 	camera.look_at(target, Vector3.UP)
 	var tremor := story.camera_shake(dt) if story_run and not snap else Vector2.ZERO
@@ -646,6 +696,7 @@ func add_foe(kind: int, p: Vector3, scale_override := 0.0):
 	actor.position = p
 	actor.show()
 	var f:= Fighter.new(actor, kind)
+	if home.active: f.corrupt(street)
 	if f.fast(): encounters.pursuer = f
 	f.delay = run_rng.randf_range(0.7, 1.2)
 	f.step = run_rng.randf() * TAU
@@ -656,8 +707,10 @@ func add_foe(kind: int, p: Vector3, scale_override := 0.0):
 	return f
 
 func body_fits(actor: Node3D, p: Vector3) -> bool:
+	if home.active and p.distance_squared_to(story.lini.position) < 1.6: return false
 	for i in range(-1, foes.size()):
 		var other: Node3D = hero if i < 0 else foes[i].body
+		if other == actor: continue
 		var radius:= BODY_RADIUS * (actor.scale.x + other.scale.x)
 		if p.distance_squared_to(other.position) < radius * radius: return false
 	return true
@@ -670,6 +723,7 @@ func move_fighter(actor: Node3D, motion: Vector3):
 		var first:= 1.0
 		var normal:= Vector3.ZERO
 		for i in range(-1, foes.size()):
+			if i >= 0 and (foes[i].emerging > .56 or home.intangible()): continue
 			var other: Node3D = hero if i < 0 else foes[i].body
 			if other == actor: continue
 			var offset:= actor.position - other.position
@@ -685,6 +739,7 @@ func move_fighter(actor: Node3D, motion: Vector3):
 				normal = (offset + motion * first).normalized()
 		var next := actor.position + motion * first
 		if story_run: next = story.limit_motion(actor.position, next, BODY_RADIUS * actor.scale.x + .44)
+		if home.active and actor == hero: next = home.limit_step(next)
 		actor.position = next
 		if first == 1.0: return
 		motion = (motion * (1.0 - first)).slide(normal)
@@ -708,7 +763,7 @@ func offscreen_enemy_spawn(direction: Vector3) -> Vector3:
 		for distance_try in 28:
 			if story_run: candidate = story.limit_motion(hero.position, candidate, 1.1)
 			if outside_arena_view(candidate):
-				if not story_run or not story.inside or story.route(candidate + story.origin()).y > Story.GATE.y + 1.2:
+				if not story_run or not story.inside or story.route(candidate + story.origin()).y > story.gate_at().y + 1.2:
 					return candidate
 				break
 			candidate += ray * step
@@ -719,7 +774,7 @@ func nearest_foe():
 	var nearest = null
 	var distance:= INF
 	for f in foes:
-		if f.cloak > .6: continue
+		if f.cloak > .6 or f.emerging > 0.: continue
 		var d:= hero.position.distance_squared_to(f.body.position)
 		if d < distance:
 			nearest = f
@@ -734,6 +789,7 @@ func strike(cursor := Vector2.INF):
 	sword_aim.pick(self,cursor,3.)
 	var direction := sword_aim.direction(hero.position) if sword_aim.target else attack_direction(3.,cursor)
 	cut.begin(hero,direction,sword_aim.point)
+	if home.active and home.ally.speed > 0.: cut.duration /= 1.30
 	swing = cut.duration
 	cut_landed = false
 	hit_pause = 0.
@@ -778,6 +834,7 @@ func sword_tip(blade: Node3D) -> Vector3:
 	return blade.to_global(Vector3.UP * 1.83)
 
 func try_clash(only_foe = null) -> bool:
+	if home.intangible(): return false
 	if swing <= 0.0 or cut_landed or pistol.equipped or hidden_now: return false
 	var phase := 1.0 - swing / cut.duration
 	for foe in foes:
@@ -847,6 +904,7 @@ func blade_contact(phase: float)->bool:
 	var nearest:=INF
 	var hit_spot:=Vector3.ZERO
 	for f in foes:
+		if f.emerging > 0.: continue
 		var body: Node3D = f.body.get_node("Body")
 		var scale_y: float = f.body.scale.y
 		var spot := Vector3.INF
@@ -868,6 +926,10 @@ func blade_contact(phase: float)->bool:
 	if first==null: return false
 	var push:=hero.position.direction_to(first.body.position)
 	var damage := sword_aim.damage(first,hit_spot,sword_damage(),maximum)
+	if home.active and home.ally.strength > 0.: damage *= 1.35
+	if home.intangible():
+		home.pass_through(hit_spot)
+		return false
 	if armoury.strike(self,first,damage,push*.26): effects.mark(hit_spot,push)
 	return true
 
@@ -876,6 +938,11 @@ func sword_damage() -> float:
 	return lerpf(18. * UNIT, 30., progression)
 
 func hit_foe(f, damage: float, knockback: Vector3) -> bool:
+	if f.emerging > 0.: return false
+	if home.intangible():
+		home.pass_through(f.body.position + Vector3.UP * 1.4)
+		return false
+	if home.active: home.redirect(f)
 	if f.blocks(knockback):
 		effects.clash(f.body.position + Vector3.UP * 1.4 - f.body.basis.z * .53)
 		audio.play("parry", .83)
@@ -884,6 +951,7 @@ func hit_foe(f, damage: float, knockback: Vector3) -> bool:
 	f.set_cloak(0.)
 	f.flank_left = 0.
 	f.dash_prep = 0.
+	if home.active: home.impact(f, minf(f.power,damage))
 	f.power -= damage
 	f.hurt = 0.2
 	f.quiet = 3.0
@@ -893,6 +961,7 @@ func hit_foe(f, damage: float, knockback: Vector3) -> bool:
 	return true
 
 func reward(f):
+	effects.disintegrate(f, camera.global_basis.y)
 	var value := roundi(f.maximum / UNIT)
 	# Pay only newly crossed hundreds, including several from one kill.
 	var bonus := int((score + value) / 100) - int(score / 100)
@@ -901,12 +970,13 @@ func reward(f):
 	coins += earned
 	kills += 1
 	var advances := int((kills - perfect.kills_at_return) / 4)
-	maximum = minf(MAX_POWER, START_POWER + advances * 5. * UNIT)
+	if not home.active: maximum = minf(MAX_POWER, START_POWER + advances * 5. * UNIT)
 	message("+%d score     +%d coins" % [value, earned])
 	encounters.defeated(f)
 	retire_foe(f)
 	foes.erase(f)
-	if story_run: story.defeated(f.role)
+	if home.active: home.defeated()
+	elif story_run: story.defeated(f.role)
 
 func set_ink(t: float):
 	skin.fade(t)
@@ -955,20 +1025,25 @@ func stealth(dir: Vector3, dt: float):
 			f.delay = maxf(0.7, f.delay)
 
 func activate_shield(cursor := Vector2.INF):
+	if home.stage == "lesson":
+		home.raise_barrier()
+		return
+	if home.intangible(): return
 	if shield > 0: return
 	if stored_shields == 0:
 		message("Walk over a shield to buy it for 6 coins")
 		return
 	stored_shields -= 1
-	shield = SHIELD_HITS
+	shield = 4 if home.active else SHIELD_HITS
 	boss_shield_hits = 0
-	shield_left = SHIELD_SECONDS
+	shield_left = 8. if home.active else SHIELD_SECONDS
 	if hard_mode and swing <= 0.0:
 		facing = aim_direction(cursor)
 		face(hero, facing, 1.0)
 	update_shield_view()
 	audio.play("parry")
-	message("Front shield active • 7 seconds" if hard_mode else "Shield active • 7 seconds")
+	if home.active: message("Shared shield  ·  8 seconds")
+	else: message("Front shield active • 7 seconds" if hard_mode else "Shield active • 7 seconds")
 
 func clear_shield():
 	shield = 0
@@ -976,29 +1051,49 @@ func clear_shield():
 	update_shield_view()
 
 func update_shield_view():
-	guard_ring.visible = shield > 0 and not hard_mode
-	frost_shield.update_guard(hero.position, facing, shield > 0 and hard_mode and hero.visible)
+	var front := hard_mode and not home.intangible()
+	guard_ring.scale = Vector3.ONE * (3.7 if home.active else 1.)
+	frost_shield.scale.x = 4.8 if home.active else 1.
+	guard_ring.visible = shield > 0 and not front
+	frost_shield.update_guard(hero.position, facing, shield > 0 and front and hero.visible)
+	frost_shield.get_child(0).material_override.set_shader_parameter("damage",0. if shield == 0 else 1. - shield / (4. if home.active else 3.))
 
-func shield_covers(source: Variant) -> bool:
+func shield_covers(source: Variant, companion := false) -> bool:
 	if shield <= 0: return false
+	if home.active: return home.covers(source,companion)
 	if not hard_mode: return true
 	return source != null and frost_shield.blocks(hero.position, facing, source)
 
 func receive_damage(value: float, from_king := false, source: Variant = null):
 	if hidden_now or mode != "run": return
+	if home.active and (home.ally.protection > 0. or home.ally.invulnerable > 0.): return
 	if shield_covers(source):
-		shield -= 1
-		if from_king:
-			boss_shield_hits += 1
-			if boss_shield_hits >= 2: shield = 0
-		if shield == 0: clear_shield()
-		message("The king broke your shield" if from_king and shield == 0 else "Shield absorbed a hit")
-		audio.play("parry")
+		absorb_hit(source,from_king)
 		return
 	audio.play("hurt")
 	lose_power(value, from_king)
 
+func absorb_hit(source, from_king := false):
+	shield -= 1
+	if from_king:
+		boss_shield_hits += 1
+		if boss_shield_hits >= 2: shield = 0
+	shield_fx.impact(self,source,shield == 0)
+	if shield == 0: clear_shield()
+	message("The king broke your shield" if from_king and shield == 0 else "Shield absorbed a hit")
+	audio.play("parry")
+
 func lose_power(value: float, from_king: bool):
+	if home.active:
+		if home.ally.invulnerable > 0. or home.ally.protection > 0.: return
+		home.ally.rescue = 0.
+		if value >= power:
+			if home.tutorial():
+				power = 1.
+				return
+			if home.ally.last_prayer(): return
+			home.fail()
+			return
 	power = maxf(0.0, power - value)
 	rest = 3.0
 	if power <= 0.0:
@@ -1006,16 +1101,17 @@ func lose_power(value: float, from_king: bool):
 		finish_run()
 
 func wind_up(f, dt: float):
+	var victim: Vector3 = story.lini.position if f.targeting_lini else hero.position
 	var phase: float = -clampf(f.delay / f.windup_duration(),0.,1.)
 	if f.fast() and not hidden_now:
 		# Stay on the runner's heels, then commit the direction of the cut.
-		var to_player: Vector3 = hero.position - f.body.position
+		var to_player: Vector3 = victim - f.body.position
 		if phase < -.22: f.turn_toward(to_player, dt)
 		if to_player.dot(-f.body.basis.z.normalized()) > 1.12:
 			move_fighter(f.body, -f.body.basis.z.normalized() * minf(to_player.length() - 1.1, 5.25 * dt))
 	Cut.enemy_pose(f,phase)
 	if f.role != "king" and phase < -.42:
-		f.turn_toward(hero.position - f.body.position,dt)
+		f.turn_toward(victim - f.body.position,dt)
 	if f.delay > 0.: return
 	f.windup = false
 	f.landed = false
@@ -1048,19 +1144,23 @@ func enemy_cut(f, dt: float):
 		if phase < Cut.ENEMY_START: continue
 		var tip := sword_tip(blade)
 		effects.streak(blade,previous,tip,step,remaining)
-		if f.landed or hidden_now: continue
-		if try_clash(f): return
-		var delta: Vector3 = hero.position - f.body.position
+		if f.landed or (hidden_now and not f.targeting_lini): continue
+		if not hidden_now and try_clash(f): return
+		var victim: Vector3 = story.lini.position if f.targeting_lini else hero.position
+		var delta: Vector3 = victim - f.body.position
 		if king and (delta.length() > Story.BOSS_RANGE or f.aim.dot(delta.normalized()) < cos(Story.BOSS_ARC*.5)): continue
 		var contact := Geometry3D.get_closest_points_between_segments(
-			blade.to_global(Vector3.UP*.20),tip,hero.position+Vector3.UP*.50,
-			hero.position+Vector3.UP*(1.90+LEG_EXTENSION))
+			blade.to_global(Vector3.UP*.20),tip,victim+Vector3.UP*.50,
+			victim+Vector3.UP*(1.90+LEG_EXTENSION))
 		if contact[0].distance_to(contact[1]) > .38 + .075 * f.body.scale.x: continue
 		f.landed = true
 		if king: story.danger.hide()
 		f.impact_pause = .05 if king else .024
+		if f.targeting_lini:
+			home.ally.damage(f.attack_damage(),f.body.position)
+			return
 		if not shield_covers(f.body.position): effects.mark(contact[0],delta.normalized())
-		receive_damage(maximum*.76 if king else Fighter.DAMAGE[f.kind] * UNIT,king,f.body.position)
+		receive_damage(maximum*.76 if king else f.attack_damage(),king,f.body.position)
 		return
 	if f.cut_time <= 0.:
 		f.lean = 0.
@@ -1140,6 +1240,19 @@ func react_to_impact(f, dt: float):
 		story.danger.position = f.body.position + Vector3.UP * .035
 
 func enemy_turn(f, dt: float):
+	if home.active:
+		f.redirect = maxf(0.,f.redirect - dt)
+		f.distortion = maxf(0.,f.distortion - dt)
+		if f.emerging > 0.:
+			# Dashing onto the warning moves the crack to clear ground and
+			# restarts the warning. Once above ground the body blocks movement.
+			if f.emerging > .56 and not body_fits(f.body,f.body.position):
+				home.move_crack(f)
+				return
+			f.rise(dt)
+			return
+		if home.intangible(): return
+		home.choose_target(f)
 	f.chilled = maxf(0., f.chilled-dt)
 	if f.role == "king":
 		king_turn(f, dt)
@@ -1157,7 +1270,10 @@ func enemy_turn(f, dt: float):
 		wind_up(f,dt)
 		return
 	var target := hero.position
-	if hidden_now:
+	if f.targeting_lini:
+		target = story.lini.position
+		if f.kind == Fighter.SCOUT: f.flank_left = 0.
+	elif hidden_now:
 		var a: float = f.step + timer * .32
 		target = last_seen + Vector3(cos(a), 0, sin(a)) * (3.5 + f.tier)
 	else:
@@ -1167,13 +1283,14 @@ func enemy_turn(f, dt: float):
 		if story_run and f.fast() and story.mansion.visible:
 			target = story.king_waypoint(f.body.position, target, BODY_RADIUS * f.body.scale.x + .44)
 	var delta: Vector3 = target - f.body.position
-	var ready: bool = (not hidden_now and f.flank_left <= 0. and f.delay <= 0. and f.hurt <= 0.
-		and hero.position.distance_to(f.body.position) < 1.85 and encounters.available_attack(self, f))
-	var pace: float = 1.1 if hidden_now else Fighter.PACE[f.kind]
+	var victim: Vector3 = story.lini.position if f.targeting_lini else hero.position
+	var ready: bool = ((not hidden_now or f.targeting_lini) and f.flank_left <= 0. and f.delay <= 0. and f.hurt <= 0.
+		and victim.distance_to(f.body.position) < 1.85 and encounters.available_attack(self, f))
+	var pace: float = 1.1 if hidden_now and not f.targeting_lini else Fighter.PACE[f.kind]
 	var gap := 1.35
 	if f.fast() and not hidden_now: gap = .1 if f.flank_left > 0. else 1.1
 	if ready and f.fast():
-		delta = hero.position - f.body.position
+		delta = victim - f.body.position
 		# A running slash does not require the pursuer to come to a full stop.
 		f.velocity = Vector3.ZERO
 	footwork(f, delta, gap, 0. if ready or f.hurt > 0. else pace, dt)
@@ -1263,6 +1380,9 @@ func check_shields():
 
 func finish_run(won := false):
 	if mode == "over": return
+	if home.active and not won:
+		title_screen()
+		return
 	story.draining = false
 	story.fire.stop()
 	story.danger.hide()
@@ -1280,7 +1400,7 @@ func finish_run(won := false):
 	hud.queue_redraw()
 
 func dash(dir:Vector3):
-	if mode!="run" or dash_cooldown>0.: return
+	if mode!="run" or dash_cooldown>0. or home.intangible(): return
 	reveal()
 	dash_direction=dir.normalized() if not dir.is_zero_approx() else facing
 	dash_left=DASH_TIME
@@ -1308,6 +1428,8 @@ func recenter_world():
 		pistol.rebase(offset)
 		knives.rebase(offset)
 		effects.shift(offset)
+		shield_fx.shift(offset)
+		if home.active: home.shift(offset)
 		if perfect_mode: perfect.rebase()
 		if story_run:
 			story.danger.position -= offset
@@ -1320,6 +1442,13 @@ func recenter_world():
 func tick_run(dir: Vector3, dt: float):
 	# Rebase the previous pose before advancing, so interpolation keeps this step's motion.
 	recenter_world()
+	if home.active:
+		home.tick(dt)
+		if mode != "run": return
+		if home.stage == "lesson":
+			coat.update_motion(Vector3.ZERO,timer+home.elapsed*.38,dt*.38)
+			return
+	shield_fx.tick(dt)
 	if shield > 0:
 		shield_left -= dt
 		if shield_left <= 1e-09:
@@ -1347,7 +1476,10 @@ func tick_run(dir: Vector3, dt: float):
 			if pistol.equipped: face(hero, facing, 1.)
 			else: hero.rotation.y = rotate_toward(hero.rotation.y,atan2(-facing.x,-facing.z),dt*12.)
 		elif Input.is_physical_key_pressed(KEY_W) and not Input.is_physical_key_pressed(KEY_S):
-			if story_run and not story.inside and story.guards_left == 0:
+			if home.active:
+				facing = -story.forward
+				face(hero, facing, dt)
+			elif story_run and not story.inside and story.guards_left == 0:
 				facing = story.forward
 				face(hero, facing, dt)
 			else:
@@ -1373,11 +1505,13 @@ func tick_run(dir: Vector3, dt: float):
 	if mode != "run": return
 	knives.tick(dt)
 	if mode != "run": return
-	if story_run: story.tick(dt, dir)
+	if home.active: story.refresh_geometry()
+	elif story_run: story.tick(dt, dir)
 	if mode != "run": return
-	if perfect_mode and story.inside and not story.king_released:
+	if not home.active and perfect_mode and story.inside and not story.king_released:
 		perfect.tick(story.route(hero.position + story.origin()))
 	var waves_allowed := not story_run or (story.inside and not story.king_released)
+	if home.active: waves_allowed = home.stage == "travel"
 	if waves_allowed: encounters.tick(self, dt)
 	rest = maxf(0.0, rest - dt)
 	if rest <= 0.0:
@@ -1395,7 +1529,9 @@ func _physics_process(dt):
 		if not in_test and not play_counter.attempted: play_counter.record()
 		tick_run(move_input(), dt)
 	elif mode == "reviving": perfect.tick_revival(dt)
+	elif mode == "ascension": story.tick_ascension(dt)
 	elif mode == "ending": story.tick_ending(dt)
+	elif mode == "home_scene": home.scene_tick(dt)
 	if mode in ["run", "ending"]: camera_view(dt)
 
 func _process(dt):
@@ -1412,6 +1548,7 @@ func resume_run():
 	mode = "run"
 
 func show_map():
+	if home.active and home.stage != "travel": return
 	if perfect_mode: return
 	if map_looks >= 2:
 		message("Your map has no looks left", 1.8)
@@ -1425,6 +1562,10 @@ func show_map():
 
 func _input(event):
 	if not is_node_ready() or mode == "reviving": return
+	if mode == "run" and home.stage == "lesson" and not (event is InputEventKey and event.keycode == KEY_ESCAPE):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			activate_shield()
+		return
 	if event is InputEventKey and event.keycode == KEY_G:
 		if mode == "run" and not event.echo:
 			if not event.pressed:
@@ -1458,7 +1599,9 @@ func _input(event):
 			MOUSE_BUTTON_LEFT:
 				if pistol.equipped: pistol.fire(cursor)
 				else: strike(cursor)
-			MOUSE_BUTTON_RIGHT: activate_shield(cursor)
+			MOUSE_BUTTON_RIGHT:
+				if home.stage == "defend": home.right_click(cursor)
+				else: activate_shield(cursor)
 			MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.85, zoom * 0.87)
 			MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(PALACE_PANORAMA if story_run and story.king != null else 9.0, zoom / 0.87)
 

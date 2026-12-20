@@ -16,6 +16,7 @@ func pick(game, cursor: Vector2, reach: float):
 	if not cursor.is_finite(): return
 	var best := INF
 	for f in game.foes:
+		if f.emerging > 0.: continue
 		if f.cloak > .6 or game.hero.position.distance_squared_to(f.body.position) > reach*reach: continue
 		var body: Node3D = f.body.get_node("Body")
 		var a: Vector2 = game.screen_pos(body.global_position)

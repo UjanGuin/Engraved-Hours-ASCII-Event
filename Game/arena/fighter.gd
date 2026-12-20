@@ -10,6 +10,44 @@ const COST := [1, 2, 4, 2, 3, 5, 4, 7, 3]
 const DAMAGE := [9, 16, 26, 12, 11, 23, 17, 28, 8]
 const TINT := ["bc6959", "cf8557", "dfb174", "7764ab", "bb495e", "68869d", "d48b42", "813d47", "54b59b"]
 var kind := LIGHT
+const EXTRA_HP := [5,6,7,5,6,7,6,7,5]
+const EXTRA_DAMAGE := [2,2,3,2,2,3,3,3,2]
+var corrupted := false
+var emerging := 0.
+var eyes: Node3D
+var targeting_lini := false
+var redirect := 0.
+var fractures := 0
+var distortion := 0.
+
+func attack_damage() -> float:
+	return DAMAGE[kind] * UNIT + (EXTRA_DAMAGE[kind] if corrupted else 0.)
+
+func corrupt(street):
+	corrupted = true
+	maximum += EXTRA_HP[kind]
+	power = maximum
+	emerging = 1.5
+	var torso := body.get_node("Body")
+	for part in torso.find_children("*","MeshInstance3D",true,false):
+		var mat := part.material_override as StandardMaterial3D
+		mat.albedo_color = mat.albedo_color.darkened(.36)
+		if kind == SCOUT: cloaked_materials[mat] = mat.albedo_color
+	eyes = Node3D.new()
+	torso.add_child(eyes)
+	for side in [-1.,1.]:
+		var eye = street.part(eyes,"box",Vector3(side*.105,2.046,-.317),Vector3(.16,.076,.05),Color("#ff1029"),Vector3(0,0,side*.23))
+		eye.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	eyes.hide()
+	torso.position.y = -2.7
+	body.reset_physics_interpolation()
+
+func rise(dt: float):
+	emerging = maxf(0.,emerging - dt)
+	var torso := body.get_node("Body")
+	torso.position.y = -2.7 * smoothstep(.08,1.12,emerging)
+	torso.rotation.x = -.28 * smoothstep(0.,.48,emerging)
+	eyes.visible = emerging < .18
 var follow_up := false
 var special_wait := 0.
 var dash_left := 0.

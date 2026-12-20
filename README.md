@@ -6,6 +6,7 @@ A lone swordsman, an endless dark arena, and a world drawn in letters. Read an a
 
 - **Practice** keeps the original endless arena.
 - **Face the Truth** follows a swordsman into the palace to rescue Lini. Defeat both guards, keep walking into the gate to push it open, then make your way to the demon king.
+- **The Long Way Home** begins after the reunion. Protect Lini on the way back to the entrance. One victory over the Demon King unlocks Level II on the title screen, including victories from earlier versions.
 
 Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which follows your cursor and makes shields block attacks from the front. The palace route in Simple and Hard is marked as **1,000 km**. The fastest direct route takes about ten minutes. Fights and detours add travel time.
 
@@ -15,17 +16,31 @@ Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk ove
 
 The title screen shows **Wins** beside Quit. Defeating the Demon King on any difficulty adds one win immediately. Wins are saved locally, alongside your separate Practice best score. Each rescue gives Lini an equal chance of appearing in an ivory robe with a butterfly clip or a navy vest with a pleated skirt.
 
-After the fight, the camera follows the reunion from a corner of the courtyard and slowly turns and pulls back to reveal the palace as you leave together.
+## Level II — The Long Way Home
+
+After the palace zooms out, a red-eyed soldier rises in front of you. Attack once, then **right-click** when Lini calls for protection. The game supplies a shield if you need one. Wait for her to enchant your weapon, then finish the fight.
+
+Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight run with regular dashes takes about nine minutes before fights. On this trip all difficulties save automatically after the first duel and at 730, 555, 375, 190 and 0 remaining. **Continue Level II** resumes the most recent checkpoint. Starting a new Level II run replaces that checkpoint.
+
+- Stay close to Lini. She heals you and grants blessings automatically. Strike a soldier chasing her to draw its attention for four seconds.
+- A shared shield costs 6 coins and lasts up to eight seconds or four hits. In Hard and Perfect, face the attacker with Lini behind the shield.
+- If Lini falls, get within 1.5 metres and **hold E for two uninterrupted seconds**. You have ten seconds. If you fail, the game restores your checkpoint.
+- At the gate, protect Lini for 40 seconds in Simple, 50 in Hard or 51 in Perfect. Getting hurt interrupts her for two seconds. **Double right-click** buys one of two shields that cover only Lini. Each costs 50 coins and blocks five hits.
+- Defeat the five Iron Guards and their Healer, then move beside Lini to escape. Your first escape earns 500 Armoury coins and a permanent golden sword trail. Later escapes still pay out your unspent field coins.
+
+![Lini opens the sealed gate while an Iron Guard approaches](docs/hold-the-gate.png)
+
+## Outfits and Armoury
 
 Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare four outfits from the same angle. Your choice carries into both modes and does not change your strength.
 
-Click the **coin** in the top-right corner to open the Armoury. Each profile starts with 50 coins. Your unspent coins go into the Armoury when a run ends or you close the game. Each new run starts with its own empty purse for field purchases.
+Click the **coin** in the top-right corner to open the Armoury. Each profile starts with 50 coins. Practice and Level I deposit unspent coins when the run ends or you close the game. Level II keeps its own purse in the checkpoint until you escape.
 
 Select a sword to preview its power, buy it, then choose **Equip**. First Steel is included. Five more swords cost 500 to 1,800 coins, and each sword can reach level 3. Your balance, swords, upgrades and equipped blade are saved on this computer.
 
 Sunward costs 1,800 coins. Every unblocked sword hit sends golden rays to other enemies within 3.5 metres of your target. Each ray deals 50% of the hit's damage at level 1, 70% at level 2 and 90% at level 3. A precision kill spreads only the damage of a normal full-strength hit at that percentage.
 
-![Engraved Hours title screen with the swordsman in a flowing coat](docs/title.jpg)
+![Title screen with Level II unlocked and a checkpoint ready to continue](docs/level-select.png)
 
 ## Play on Windows
 
@@ -57,8 +72,10 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 | Fire the purchased pistol directly | F |
 | Throw a knife | Q |
 | Activate a stored shield | Right mouse button |
+| Rescue Lini | Hold E near her for two seconds |
+| Buy a shield for Lini at the exit | Double right-click |
 | Camouflage | Stand still and hold G |
-| View the map | Opens at the start, then press M once more. Unavailable in Perfect |
+| View the map | Opens at the start of Practice and Level I, then press M for one more look. In Level II, press M for up to two looks. Unavailable in Perfect |
 | Zoom | Mouse wheel |
 | Pause | Esc |
 

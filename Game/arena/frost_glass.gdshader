@@ -13,6 +13,7 @@ float frost_noise(vec2 at) {
 	return mix(top, bottom, blend.y);
 }
 
+uniform float damage;
 void fragment() {
 	vec2 edge_distance = min(UV, 1.0 - UV) * vec2(1.08, 1.88);
 	float frost = frost_noise(UV * vec2(14.0, 23.0));
@@ -20,5 +21,9 @@ void fragment() {
 	float vein = 1.0 - smoothstep(.009, .028, abs(UV.x - UV.y * .37 - .29 + (frost - .5) * .08));
 	float light = clamp(edge * .72 + frost * .25 + vein * .16, 0.0, 1.0);
 	ALBEDO = mix(vec3(.39, .67, .84), vec3(.78, .94, 1.0), light);
-	ALPHA = .38 + edge * .34 + frost * .16 + vein * .08;
+	vec2 d = UV - vec2(.46,.54);
+	float crack = abs(sin(5.*atan(d.y,d.x) + frost*1.4));
+	float split = (1.-smoothstep(.01,.08,crack)) * (1.-smoothstep(damage*.63,damage*.63+.04,length(d)));
+	ALBEDO += vec3(split);
+	ALPHA = .38 + edge * .34 + frost * .16 + vein * .08 + split;
 }

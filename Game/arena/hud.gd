@@ -1,6 +1,7 @@
 extends Control
 const Fighter = preload("res://arena/fighter.gd")
 var game
+var home_hud := preload("res://arena/home_hud.gd").new()
 var mono:= SystemFont.new()
 var serif:= SystemFont.new()
 var light := ColorRect.new()
@@ -107,10 +108,27 @@ func draw_glints():
 			var shine := smoothstep(3.0, 23.0, samples.back().speed)
 			path.append(head)
 			colors.append(Color(.68, .74, .76, .42 * shine))
-		if path.size() >= 2: draw_polyline_colors(path, colors, 1.0, true)
+		if path.size() >= 2:
+			if blade == game.pistol.sword and (game.home_wins > 0 or game.home.enchanted):
+				var broad: bool = game.home.ally.strength > 0.
+				draw_polyline(path,Color("#ffd16a70"),5. if broad else 2.,true)
+				if game.home.ally.speed > 0.:
+					draw_set_transform(Vector2(3,4))
+					draw_polyline(path,Color("#ffd16a44"),2.,true)
+					draw_set_transform(Vector2.ZERO)
+			draw_polyline_colors(path, colors, 1.0, true)
 
 func _draw():
 	if game == null: return
+	if game.mode in ["run", "ascension"]:
+		for cloud in game.effects.clouds:
+			cloud.draw(self, game, mono)
+	if game.mode in ["run","home_scene"]:
+		game.shield_fx.draw(self,game)
+		if game.home.active: home_hud.world(self,game)
+	if game.mode == "home_scene":
+		home_hud.scene(self,game)
+		return
 	if game.mode == "reviving":
 		draw_revival()
 		return
@@ -154,12 +172,12 @@ func _draw():
 		words(Vector2(41, 147), "%s  %ds  ·  %d hits  ·  %d stored" % [name, ceili(game.shield_left), game.shield, game.stored_shields], 18, Color("#a4dcf8") if game.hard_mode else MINT)
 	elif game.stored_shields > 0:
 		words(Vector2(41, 147), "SHIELDS  %d stored  ·  Right-click" % game.stored_shields, 18, MINT)
-	var plates: Array[Rect2] = [Rect2(18,15,292,177), Rect2(x - 26,15,270,170)]
+	var plates: Array[Rect2] = [Rect2(18,15,292,435 if game.home.active else 177), Rect2(x - 26,15,270,170)]
 	if game.story_run:
 		plates.append(Rect2(size.x*.5-190., 20., 380., 60.))
 	for f in game.foes:
 		if f.role == "king" or (f.role == "guard" and not game.story.guards_awake): continue
-		if f.cloak > .6: continue
+		if f.cloak > .6 or f.emerging > 0.: continue
 		var p: Vector2 = game.screen_pos(f.body.position + Vector3.UP * (2.63 * f.body.scale.y))
 		if Rect2(20, 18, size.x - 40, size.y - 118).has_point(p):
 			var danger: bool = f.windup or f.dash_prep > 0.
@@ -222,13 +240,16 @@ func _draw():
 		words(Vector2(42, 178), "CAMOUFLAGE   Hold G", 17, MINT)
 	if game.dash_cooldown>0.:
 		words(Vector2(42,232),"DASH   %.1fs"%game.dash_cooldown,16,MUTED)
-	if game.notice_time > 0.0 and (not game.story_run or game.story.caption.is_empty()):
+	if game.notice_time > 0.0 and (not game.story_run or game.story.caption.is_empty()) and not game.home.active:
 		var width:= mono.get_string_size(game.notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 		var p:= Vector2((size.x - width) * 0.5, size.y - 98)
 		draw_rect(Rect2(p - Vector2(12, 21), Vector2(width + 24, 34)), BLACK)
 		words(p, game.notice, 19, WHITE)
 	var knife_hint := "    Q  Knife" if game.knives.count > 0 else ""
 	words(Vector2(36, size.y - 35), "WASD  Move    Click  Attack    P  Switch    Space  Dash    Right click  Shield%s    G  Hide    Esc  Pause" % knife_hint, 16, MUTED)
+	if game.home.active:
+		home_hud.status(self,game)
+		return
 	if game.perfect_mode:
 		var run = game.perfect
 		var status := "No checkpoint"

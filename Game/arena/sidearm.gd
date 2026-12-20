@@ -70,6 +70,7 @@ func place_stall():
 	var origin: Vector3 = Vector3(game.map_origin.x, 0, game.map_origin.y) * game.GRID
 	var route: Vector2 = PALACE_STALL_ROUTE if game.story_run else PRACTICE_STALL
 	if game.perfect_mode: route = game.perfect.pistol_route
+	elif game.home.active: route = game.home.START + Vector2(-1.4,-game.home.DISTANCE * .44)
 	stall.visible = not owned and route.is_finite()
 	if stall.visible: stall.position = game.story.local(route)
 	var relative: Vector3 = game.hero.position + origin - AMMO_OFFSET
@@ -125,6 +126,10 @@ func fire(cursor := Vector2.INF):
 	game.face(game.hero, heading, 1.0)
 	cooldown = INTERVAL
 	var pitch_target: Vector3 = aim.point if aim.target else game.hero.position + heading*RANGE + Vector3.UP*1.68
+	if game.home.active and not game.hard_mode and not aim.target:
+		var nearest = game.nearest_foe()
+		if nearest and nearest.body.position.distance_to(game.hero.position) <= RANGE:
+			pitch_target = nearest.body.to_global(Vector3.UP*1.85)
 	elevation = clampf(arm.global_position.direction_to(pitch_target).y,-.85,.85)
 	arm.rotation = Vector3(1.18 + elevation,0.,0.)
 	var breech := held.global_position + Vector3.UP*.13
@@ -159,6 +164,7 @@ func tick(dt: float):
 		# Sweep each round to the soldier's vertical plane. Test the actual
 		# crossing against the moving body, never a stored click position.
 		for f in game.foes:
+			if f.emerging > 0.: continue
 			var body: Node3D = f.body.get_node("Body")
 			var plane := body.to_global(shot.aim.local) if f == shot.aim.target else body.global_position
 			var along := flat.dot(plane-start)/maxf(.001,ray.dot(flat))
@@ -171,6 +177,7 @@ func tick(dt: float):
 			target = f
 			impact = hit
 		if target != null:
+			if game.home.stage == "first": game.home.weapon = "Pistol"
 			var damage: float = shot.aim.damage(target,impact,game.sword_damage()+4.*game.UNIT,game.maximum)
 			if game.hit_foe(target,damage,flat*.1): game.effects.mark(impact,flat)
 		else:

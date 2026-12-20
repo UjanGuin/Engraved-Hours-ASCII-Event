@@ -21,6 +21,7 @@ func _ready():
 	make("dodge", 143.0, 0.18, 0.2)
 	make("found", 392.0, 0.63, 0.25)
 	make("fire", 68.0, 1.12, 0.32)
+	make("hollow", 97., 1.35, .32)
 	make_revival()
 
 func make_revival():
@@ -64,6 +65,8 @@ func make(key: String, hz: float, dur: float, amp: float):
 		var v:= sin(phase) * 0.58 + sin(phase * 2.401) * 0.24 + sin(phase * 3.91) * 0.18
 		if key in ["step", "paper", "blade", "dodge", "strike"]:
 			v = v * 0.25 + rng.randf_range( - 0.75, 0.75)
+		elif key == "hollow":
+			v = sin(phase + 2.*sin(t*6.))*.55 + sin(phase*1.51)*.28 + sin(phase*3.04)*.14
 		elif key == "fire":
 			rumble = lerpf(rumble, rng.randf_range(-1.0, 1.0), .095)
 			v = v * .22 + rumble * 2.2 + rng.randf_range(-.12, .12)

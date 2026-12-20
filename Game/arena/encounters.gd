@@ -29,6 +29,7 @@ func available_attack(game, f: F) -> bool:
 	var busy := 0
 	for other in game.foes:
 		if other == f: continue
+		if f.targeting_lini and other.targeting_lini and (other.windup or other.cut_time > 0.): return false
 		if other.windup or other.cut_time > 0. or other.dash_prep > 0. or other.dash_left > 0.:
 			busy += 1
 	return busy < (1 if game.power < game.maximum * .36 else 2)

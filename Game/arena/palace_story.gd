@@ -54,7 +54,7 @@ var danger: MeshInstance3D
 var caption := ""
 var caption_left := 0.0
 var lines: Array[String] = []
-const ENDING_DURATION := 16.0
+const ENDING_DURATION := 21.0
 var ending_time := 0.0
 var reunion: Vector3
 var hero_shadow := MeshInstance3D.new()
@@ -154,7 +154,10 @@ func local(at: Vector2) -> Vector3:
 
 func wall_depth(x: float) -> float:
 	var spread := maxf(0, absf(x) - GATE_HALF)
-	return GATE.y - .10 * spread - 5.0 * (sqrt(1.0 + pow(spread / 45.0, 2)) - 1.0)
+	return gate_at().y - .10 * spread - 5.0 * (sqrt(1.0 + pow(spread / 45.0, 2)) - 1.0)
+
+func gate_at() -> Vector2:
+	return game.home.exit_at if game.home.active else GATE
 
 func reset(active: bool):
 	game.engraving.set_shader_parameter("reunion", false)
@@ -201,9 +204,10 @@ func advance_caption(dt: float):
 
 func refresh_geometry(force := false):
 	var at := route(game.hero.position + origin())
-	gate.position = local(GATE)
+	var entrance := gate_at()
+	gate.position = local(entrance)
 	mansion.position = local(MANSION)
-	gate.visible = at.distance_squared_to(GATE) < 95.0 * 95.0
+	gate.visible = at.distance_squared_to(entrance) < 95.0 * 95.0
 	mansion.visible = at.distance_squared_to(MANSION) < 160.0 * 160.0 and at.y < MANSION.y + Palace.REAR
 	hero_shadow.visible = mansion.visible
 	for index in 2:
@@ -231,7 +235,8 @@ func refresh_geometry(force := false):
 func limit_motion(from: Vector3, to: Vector3, radius: float) -> Vector3:
 	var b := route(to + origin())
 	# Preserve local movement precision throughout the long open stretch.
-	if b.y > GATE.y + radius and b.y < DOOR.y - 3.0 and (from + origin()).dot(forward) > GATE.y: return to
+	var entrance := gate_at()
+	if b.y > entrance.y + radius and b.y < DOOR.y - 3.0 and (from + origin()).dot(forward) > entrance.y: return to
 	var a := route(from + origin())
 	if gate_push < 1.0 or absf(b.x) >= GATE_HALF - radius:
 		var old_side := a.y - wall_depth(a.x)
@@ -379,38 +384,62 @@ func defeated(role: String):
 		game.clean_foes()
 		game.reveal()
 		game.clear_shield()
-		game.mode = "ending"
-		game.floor_mesh.hide()
-		waterfront.show()
-		sea.set_shader_parameter("clock", 0.)
-		game.engraving.set_shader_parameter("reunion", true)
-		game.pistol.equip(false)
-		game.pistol.sword.hide()
-		game.pistol.hide()
-		game.knives.hide()
-		for shop in game.shops: shop.hide()
-		game.Cut.reset(game.hero)
-		ending_time = 0.0
-		lines.clear()
-		caption_left = 0.0
-		start_lines(["The demon king is gone.", "Lini! You're safe.", "Lini: Let's go home."])
-		lini = Lini.new(game.street, game.run_rng.randf() < .5)
-		game.street.add_child(lini)
-		lini.add_child(hero_shadow.duplicate())
-		lini.position = local(MANSION + Vector2(0, .85))
-		game.face(lini, -forward, 1.)
-		lini.reset_physics_interpolation()
-		reunion = local(DOOR - Vector2(0, 5.0))
-		# Cut to the same two marks even if the fight ended far from the door.
-		game.hero.position = reunion - forward * 1.8 - right * 1.45
-		game.face(game.hero, lini.position - game.hero.position, 1.)
-		game.pose(game.hero, 0., 0., 0., 0.)
-		game.coat.reset_motion()
-		quake_elapsed = quake_duration
-		refresh_geometry()
-		game.camera_view(1., true)
-		game.hero.reset_physics_interpolation()
-		game.camera.reset_physics_interpolation()
+		if not game.effects.clouds.is_empty() and game.effects.clouds.back().king:
+			game.mode = "ascension"
+			game.Cut.reset(game.hero)
+			game.camera.h_offset = 0.
+			game.camera.v_offset = 0.
+			return
+		start_reunion()
+
+func tick_ascension(dt: float):
+	game.effects.tick(dt)
+	if game.effects.clouds.is_empty():
+		start_reunion()
+		return
+	var cloud = game.effects.clouds.back()
+	var target: Vector3 = cloud.origin + Vector3.UP * (2.7 + cloud.age)
+	var weight := 1. - exp(-6. * dt)
+	game.camera_at = game.camera_at.lerp(target, weight)
+	game.camera.position = game.camera_at + game.PITCH * 2.
+	game.camera.size = lerpf(game.camera.size, 11., weight)
+	game.timer += dt
+	game.pose(game.hero, 0., 0., 0., 0.)
+	game.coat.update_motion(Vector3.ZERO, game.timer, dt)
+
+func start_reunion():
+	game.mode = "ending"
+	game.floor_mesh.hide()
+	waterfront.show()
+	sea.set_shader_parameter("clock", 0.)
+	game.engraving.set_shader_parameter("reunion", true)
+	game.pistol.equip(false)
+	game.pistol.sword.hide()
+	game.pistol.hide()
+	game.knives.hide()
+	for shop in game.shops: shop.hide()
+	game.Cut.reset(game.hero)
+	ending_time = 0.0
+	lines.clear()
+	caption_left = 0.0
+	start_lines(["The demon king is gone.", "Lini! You're safe.", "Lini: Let's go home."])
+	lini = Lini.new(game.street, game.run_rng.randf() < .5)
+	game.street.add_child(lini)
+	lini.add_child(hero_shadow.duplicate())
+	lini.position = local(MANSION + Vector2(0, .85))
+	game.face(lini, -forward, 1.)
+	lini.reset_physics_interpolation()
+	reunion = local(DOOR - Vector2(0, 5.0))
+	# Cut to the same two marks even if the fight ended far from the door.
+	game.hero.position = reunion - forward * 1.8 - right * 1.45
+	game.face(game.hero, lini.position - game.hero.position, 1.)
+	game.pose(game.hero, 0., 0., 0., 0.)
+	game.coat.reset_motion()
+	quake_elapsed = quake_duration
+	refresh_geometry()
+	game.camera_view(1., true)
+	game.hero.reset_physics_interpolation()
+	game.camera.reset_physics_interpolation()
 
 func frame_reunion(camera: Camera3D):
 	# Start clear of the entrance pillars, then arc toward the courtyard corner.
@@ -424,8 +453,8 @@ func frame_reunion(camera: Camera3D):
 	# Interpolate on a log scale so the apparent size changes gradually.
 	# Favour the couple early, then let the spires come into the shot.
 	var reveal := smoothstep(0., 1., pow(progress, 1.4))
-	var distance := 19.5 * pow(284. / 19.5, reveal)
-	var pullback := inverse_lerp(19.5, 284., distance)
+	var distance := 19.5 * pow(352. / 19.5, reveal)
+	var pullback := inverse_lerp(19.5, 352., distance)
 	focus = focus.lerp(local(MANSION + Vector2(0., 38.)) + Vector3.UP * 12., pullback)
 	var aspect: float = game.size.x / maxf(game.size.y, 1.)
 	var framing := clampf(lerpf(1.12, 1.5, reveal) / aspect, 1., 1.85)
@@ -457,14 +486,15 @@ func tick_ending(dt: float):
 		walk_to(game.hero, reunion - right * .8 - forward * 9, dt)
 	var speed: Vector3 = (game.hero.position - before) / maxf(dt, .00001)
 	game.coat.update_motion(speed, game.timer, dt, game.bushes.brush_at(game.hero.position, game.timer))
-	if ending_time >= ENDING_DURATION: game.finish_run(true)
+	if ending_time >= ENDING_DURATION: game.home.transition(game)
 
 func walk_to(actor: Node3D, target: Vector3, dt: float):
 	var delta := target - actor.position
 	var before := actor.position
 	actor.position = actor.position.move_toward(target, dt * 3.5)
-	game.face(actor, delta, dt)
+	var clock: float = game.home.elapsed if game.home.active else ending_time
+	if not game.home.active: game.face(actor, delta, dt)
 	if actor == lini:
-		lini.animate_walk(before.distance_to(actor.position), ending_time, dt)
+		lini.animate_walk(before.distance_to(actor.position), clock, dt)
 		return
-	game.pose(actor, sin(ending_time * 9.) * .75 if delta.length_squared() > .02 else 0., 0., 0., 0.)
+	game.pose(actor, sin(clock * 9.) * .75 if delta.length_squared() > .00001 else 0., 0., 0., 0.)

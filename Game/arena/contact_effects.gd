@@ -1,5 +1,13 @@
 extends Node3D
 
+const Fragments = preload("res://arena/fragments.gd")
+var clouds: Array[Fragments] = []
+
+func disintegrate(foe, screen_up: Vector3):
+	var cloud := Fragments.new(foe, screen_up)
+	clouds.append(cloud)
+	if not cloud.king: cloud.scatter(self,foe.corrupted)
+
 var drops:Array[Dictionary]=[]
 var tracks: Dictionary = {}
 var sparks: Array[Dictionary] = []
@@ -44,6 +52,14 @@ func sunburst(source: Vector3, target: Vector3):
 	clash(target + height)
 
 func tick(dt:float):
+	for i in range(clouds.size()-1,-1,-1):
+		var cloud := clouds[i]
+		cloud.age += dt
+		if cloud.age >= cloud.lifetime:
+			cloud.dispose()
+			clouds.remove_at(i)
+		elif cloud.debris:
+			cloud.debris.material_override.set_shader_parameter("age",cloud.age)
 	for i in range(rays.size()-1,-1,-1):
 		rays[i].life -= dt
 		if rays[i].life <= 0.: rays.remove_at(i)
@@ -66,6 +82,9 @@ func tick(dt:float):
 		if points.is_empty(): tracks.erase(id)
 
 func shift(offset:Vector3):
+	for cloud in clouds:
+		cloud.origin -= offset
+		if cloud.debris: cloud.debris.position -= offset
 	for ray in rays:
 		ray.start -= offset
 		ray.end -= offset
@@ -75,6 +94,8 @@ func shift(offset:Vector3):
 		for point in points: point.at -= offset
 
 func clear():
+	for cloud in clouds: cloud.dispose()
+	clouds.clear()
 	rays.clear()
 	for d in drops: d.node.queue_free()
 	drops.clear()

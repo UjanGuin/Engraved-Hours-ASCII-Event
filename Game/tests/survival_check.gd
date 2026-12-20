@@ -45,6 +45,7 @@ func verify():
 	verify_recovery_and_pursuit()
 	verify_king_aura()
 	verify_power_and_coins()
+	verify_fragments()
 	verify_win_counter()
 	verify_enemy_swings()
 	verify_sword_styles()
@@ -188,6 +189,7 @@ func verify():
 	expect(g.mode == "over", "Death ends the run")
 	practice()
 	expect(g.score == 0 and g.coins == 0 and g.power == 100 and not g.hidden_now, "Restart clears run state")
+	preload("res://tests/home_check.gd").new().run(self,g)
 
 func verify_armoury():
 	var path := "user://armoury-test-%d.cfg" % OS.get_process_id()
@@ -592,6 +594,27 @@ func verify_recovery_and_pursuit():
 	for i in 960: g.king_turn(king, 1. / 120.)
 	expect(king.body.position.distance_to(g.hero.position) < before * .4, "King enters the foyer through its opening")
 
+func verify_fragments():
+	practice()
+	for tier in 3:
+		g.reward(g.add_foe(tier, g.hero.position + Vector3.RIGHT * 2.))
+	var clouds = g.effects.clouds
+	expect(clouds.size() == 3 and clouds[0].starts.size() >= 200 and clouds[2].starts.size() > clouds[0].starts.size(), "Simultaneous kills scatter hundreds of glyphs per fighter")
+	for pile in clouds:
+		expect(pile.debris.get_parent() == g.effects and pile.debris.multimesh.instance_count == pile.starts.size(), "Soldier fragments live in the scene depth buffer")
+		var brightest := 0.
+		for i in pile.starts.size():
+			brightest = maxf(brightest,pile.debris.multimesh.get_instance_color(i).v)
+		expect(brightest <= .37, "Even the brightest heap flecks are muted")
+	var offset := Vector3(50., 0., 30.)
+	var before: Vector3 = clouds[0].origin
+	g.effects.shift(offset)
+	expect(clouds[0].origin.is_equal_approx(before - offset), "Fragments follow the world origin")
+	g.effects.tick(clouds[0].SETTLE + 1.01)
+	expect(clouds.size() == 2, "The smallest pile fades first")
+	g.effects.tick(.8)
+	expect(clouds.is_empty(), "Even the largest soldier pile clears after 1.8 seconds")
+
 func verify_win_counter():
 	var initial: int = g.wins
 	practice()
@@ -611,7 +634,11 @@ func verify_win_counter():
 		g.timer = g.story.TRAVEL_SECONDS + 1
 		approach_after_duels()
 		g.reward(g.story.king)
-		expect(g.wins == initial + difficulty + 1 and g.mode == "ending", "King defeat records the win immediately")
+		expect(g.wins == initial + difficulty + 1 and g.mode == "ascension", "King defeat records the win immediately")
+		g.story.tick_ascension(1.)
+		expect(g.effects.clouds.back().king and g.mode == "ascension", "King fragments rise before the camera cuts")
+		g.story.tick_ascension(1.2)
+		expect(g.effects.clouds.is_empty() and g.mode == "ending", "King fragments clear before the reunion")
 		var rescued = g.story.lini
 		var outfit: bool = rescued.blossom
 		var start: Vector3 = rescued.position
@@ -642,6 +669,9 @@ func verify_win_counter():
 		expect(continuous and last_height > 110., "The camera steadily orbits and rises to the full palace view")
 		expect(g.story.lini == rescued and rescued.blossom == outfit and rescued.position.distance_to(start) > 10., "Lini keeps her chosen look throughout the walk home")
 		g.story.tick_ending(.4)
+		expect(g.home.stage == "interlude" and g.mode == "home_scene","Completion precedes the return journey")
+		g.home.scene_tick(8.5)
+		expect(g.home.stage == "encounter" and g.story.lini.blossom == outfit and g.perfect_mode == (difficulty == 2),"Return carries rescued companion and difficulty")
 		g.finish_run(true)
 		expect(g.wins == initial + difficulty + 1 and g.mode == "over", "Ending cannot double-count a victory")
 	var path := "user://test-stats-%d.cfg" % OS.get_process_id()
@@ -1091,10 +1121,20 @@ func verify_play_counts():
 	expect(FileAccess.file_exists(path), "A successful report persists the local flag")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
-func bench() -> Dictionary:
-	practice()
+func bench(return_trip := false) -> Dictionary:
+	var count_foes := 8
+	if return_trip:
+		g.wins = 1
+		g.begin_home(true,false)
+		g.home.scenes.stop_music()
+		g.home.enchanted = true
+		g.home.set_stage("travel")
+		count_foes = 5
+	else: practice()
 	g.spawn_in = 999.0
-	for i in 8: g.add_foe(i % 3, Vector3(cos(i * TAU / 8.0), 0, sin(i * TAU / 8.0)) * 3.5)
+	for i in count_foes:
+		var f = g.add_foe(i % 3, g.hero.position + Vector3(cos(i * TAU / count_foes), 0, sin(i * TAU / count_foes)) * 3.5)
+		if return_trip: f.rise(2.)
 	Engine.max_fps = 0
 	var frames: Array[float] = []
 	var start:= Time.get_ticks_usec()
@@ -1109,6 +1149,14 @@ func bench() -> Dictionary:
 		prev = now
 		g.reveal()
 		g.power = g.maximum
+		if return_trip:
+			g.home.ally.hp = 100.
+			g.home.ally.recovery = 3.
+			g.home.ally.grace = 1.
+			g.home.ally.strength = 5.
+			if g.shield == 0:
+				g.stored_shields = 1
+				g.activate_shield()
 		g.zoom = 5.75 + sin((now - start) / 1000000.0) * 1.6
 	frames.sort()
 	return {"gpu": RenderingServer.get_video_adapter_name(), "size": str(g.surface.size), "frames": frames.size(), "p99_ms": frames[int(frames.size() * 0.99)], "worst_ms": frames.back()}
@@ -1120,7 +1168,7 @@ func run(host, args: PackedStringArray):
 	for a in args:
 		if a.begins_with("--output="): path = a.trim_prefix("--output=")
 	var result: Dictionary
-	if args.has("--benchmark"): result = await bench()
+	if args.has("--benchmark"): result = await bench(args.has("--home"))
 	elif args.has("--arena-preview"):
 		g.set_physics_process(false)
 		await capture(path + "-title.png")
