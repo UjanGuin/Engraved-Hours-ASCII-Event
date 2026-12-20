@@ -18,12 +18,12 @@ The title screen shows **Wins** beside Quit. Defeating the Demon King on any dif
 
 ## Level II — The Long Way Home
 
-After the palace zooms out, a red-eyed soldier rises in front of you. Attack once, then **right-click** when Lini calls for protection. The game supplies a shield if you need one. Wait for her to enchant your weapon, then finish the fight.
+After the palace zooms out, a red-eyed soldier rises in front of you. Attack once, then **right-click** or press **Enter** to shield Lini. During this lesson you can move in slow motion. The shield activates automatically after three seconds if you miss the prompt. The game supplies a shield if you need one. Wait for Lini to enchant your weapon, then finish the fight.
 
 Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight run with regular dashes takes about nine minutes before fights. On this trip all difficulties save automatically after the first duel and at 730, 555, 375, 190 and 0 remaining. **Continue Level II** resumes the most recent checkpoint. Starting a new Level II run replaces that checkpoint.
 
 - Stay close to Lini. She heals you and grants blessings automatically. Strike a soldier chasing her to draw its attention for four seconds.
-- A shared shield costs 6 coins and lasts up to eight seconds or four hits. In Hard and Perfect, face the attacker with Lini behind the shield.
+- A shared shield costs 6 coins and lasts up to eight seconds or four hits. The curved glass widens when Lini is beside you. Simple automatically faces the shield toward nearby enemies. In Hard and Perfect, face the attacker with Lini behind the shield.
 - If Lini falls, get within 1.5 metres and **hold E for two uninterrupted seconds**. You have ten seconds. If you fail, the game restores your checkpoint.
 - At the gate, protect Lini for 40 seconds in Simple, 50 in Hard or 51 in Perfect. Getting hurt interrupts her for two seconds. **Double right-click** buys one of two shields that cover only Lini. Each costs 50 coins and blocks five hits.
 - Defeat the five Iron Guards and their Healer, then move beside Lini to escape. Your first escape earns 500 Armoury coins and a permanent golden sword trail. Later escapes still pay out your unspent field coins.

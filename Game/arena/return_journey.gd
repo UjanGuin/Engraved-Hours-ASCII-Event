@@ -5,6 +5,8 @@ const Story = preload("res://arena/palace_story.gd")
 const Companion = preload("res://arena/companion.gd")
 const Scenes = preload("res://arena/home_scenes.gd")
 const DISTANCE := Story.ROUTE_DISTANCE * .9
+const LESSON_SECONDS := 3.
+const COUNTER_END := 3.45
 const START := Story.DOOR - Vector2(0., 26.)
 const GATE := START - Vector2(0., DISTANCE + 4.)
 const WAVE := [F.IRON, F.IRON, F.HEALER, F.IRON, F.IRON, F.IRON]
@@ -23,6 +25,7 @@ var checkpoint_index := 0
 var defence := 0.
 var interrupt := 0.
 var defenders := 0
+var shield_queued := false
 var pending_click := 0.
 var click_at := Vector2.ZERO
 var wards := 2
@@ -216,6 +219,8 @@ func pass_through(at: Vector3):
 	set_stage("counter",true)
 
 func raise_barrier():
+	if stage != "lesson": return
+	shield_queued = false
 	g.stored_shields -= 1
 	g.shield = 4
 	g.shield_left = 8.
@@ -295,7 +300,8 @@ func covers(source, companion: bool) -> bool:
 	var normal: Vector3 = g.facing.normalized()
 	var side := normal.cross(Vector3.UP)
 	var attacker: Vector3 = source - g.hero.position
-	return offset.dot(normal) <= .86 and absf(offset.dot(side)) <= 2.6 and attacker.dot(normal) > 0. and absf(attacker.dot(side)) <= 2.6
+	return (offset.dot(normal) <= g.FrostShield.FRONT_OFFSET and absf(offset.dot(side)) <= g.FrostShield.PARTNER_REACH
+		and attacker.dot(normal) > 0. and absf(attacker.dot(side)) <= g.FrostShield.PARTNER_REACH)
 
 func right_click(cursor: Vector2):
 	if pending_click <= 0.:
@@ -323,7 +329,11 @@ func tick(dt: float):
 			g.footwork(first,g.hero.position-first.body.position,1.45,2.4,dt)
 		return
 	if stage == "lesson":
-		g.Cut.enemy_pose(first,-.5-.25*sin(elapsed*2.))
+		# Hold the strike in slow motion, but never wait indefinitely for input.
+		if elapsed >= LESSON_SECONDS:
+			raise_barrier()
+			return
+		g.Cut.enemy_pose(first,lerpf(-1.,-.09,smoothstep(0.,LESSON_SECONDS,elapsed)))
 		return
 	ally.tick(dt)
 	if g.mode != "run": return

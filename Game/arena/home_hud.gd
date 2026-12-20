@@ -99,21 +99,11 @@ func world(hud,g):
 		for shot in g.pistol.rounds: cloud(hud,g.screen_pos(shot.view.position),t*2.,11.,GOLD,6)
 	for f in g.foes:
 		var ground: Vector2 = g.screen_pos(f.body.position)
-		if f.emerging > 0.: edge_pointer(hud,ground,Color(RED,.42+.4*sin(f.emerging*14.)))
-		if not Rect2(Vector2.ZERO,hud.size).grow(240.).has_point(ground): continue
-		var torso: Vector2 = g.screen_pos(f.body.position+Vector3.UP*1.4*f.body.scale.y)
 		if f.emerging > 0.:
-			var rise := 1.-float(f.emerging)/1.5
-			var radius := 85.*smoothstep(0.,.28,rise)
-			for i in 12:
-				var dir := Vector2.from_angle(2.4*i)*Vector2(1.,.38)
-				var middle: Vector2 = ground + dir*radius*.5 + dir.orthogonal()*sin(i*4.)*11.
-				var edge: Vector2 = ground+dir*radius
-				hud.draw_polyline(PackedVector2Array([ground,middle,edge]),Color("#050406af"),8.)
-				hud.draw_polyline(PackedVector2Array([ground,middle,edge]),Color(RED,sin(rise*PI)),1.5)
-			cloud(hud,ground,rise,90.,Color("#251921"),80,100.)
+			edge_pointer(hud,ground,Color(RED,.42+.4*sin(f.emerging*14.)))
 			continue
-		if f.cloak > .6: continue
+		if f.cloak > .6 or not Rect2(Vector2.ZERO,hud.size).grow(240.).has_point(ground): continue
+		var torso: Vector2 = g.screen_pos(f.body.position+Vector3.UP*1.4*f.body.scale.y)
 		if f.eyes.visible and -f.body.basis.z.normalized().dot(g.camera.global_basis.z) > .28:
 			for eye in f.eyes.get_children():
 				var p: Vector2 = g.screen_pos(eye.global_position)
@@ -160,10 +150,6 @@ func scene(hud,g):
 			else: banner(hud,"LEVEL II","☠",1.,RED)
 		"encounter":
 			if t < .75: hud.draw_rect(area,Color(0.,0.,0.,1.-smoothstep(0.,.75,t)))
-			if t > 2.85 and t < 3.74:
-				var p: Vector2 = g.screen_pos(h.scenes.focus)
-				p.y = lerpf(-30.,p.y,pow((t-2.85)/.89,2.))
-				hud.draw_char(hud.mono,p,"@",38,RED)
 		"counter":
 			if t < 1.45: cloud(hud,g.screen_pos(h.smoke),t,68.,Color("#241924"),85,80.)
 			if t > .55: caption(hud,"My sword went right through him…")
@@ -223,7 +209,10 @@ func status(hud,g):
 			caption(hud,"Reach Lini  ·  %ds left" % ceili(l.fallen),RED)
 		else: caption(hud,"Hold E for 2s  ·  %ds left" % ceili(l.fallen),GOLD)
 		hud.bar(Vector2(x-130,hud.size.y*.91),260,l.rescue/2.,MINT)
-	elif h.stage == "lesson": caption(hud,"Right-click  ·  Activate Shield — Protect Lini",GOLD)
+	elif h.stage == "lesson":
+		var left: float = h.LESSON_SECONDS - h.elapsed
+		caption(hud,"Shield Lini  ·  Right-click or Enter  ·  Auto in %ds" % ceili(left),GOLD)
+		hud.bar(Vector2(x-130,hud.size.y*.86+28.),260,left/h.LESSON_SECONDS,GOLD)
 	elif h.stage == "first": caption(hud,"Attack the red-eyed soldier")
 	elif g.hero.position.distance_to(g.story.lini.position) > 8.: caption(hud,"Stay close to Lini.",RED)
 	elif h.stage == "defend" and h.defence >= h.hold_time and g.foes.is_empty(): caption(hud,"Reach the exit together.",GOLD)

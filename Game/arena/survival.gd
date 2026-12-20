@@ -487,8 +487,6 @@ func reset_home():
 		home.cleanup()
 		home = ReturnJourney.new()
 	shield_fx.reset()
-	guard_ring.scale = Vector3.ONE
-	frost_shield.scale = Vector3.ONE
 	engraving.set_shader_parameter("dawn",0.)
 
 func begin_home(_story: bool, hard: bool, perfect_run := false):
@@ -1051,12 +1049,25 @@ func clear_shield():
 	update_shield_view()
 
 func update_shield_view():
-	var front := hard_mode and not home.intangible()
-	guard_ring.scale = Vector3.ONE * (3.7 if home.active else 1.)
-	frost_shield.scale.x = 4.8 if home.active else 1.
-	guard_ring.visible = shield > 0 and not front
-	frost_shield.update_guard(hero.position, facing, shield > 0 and front and hero.visible)
-	frost_shield.get_child(0).material_override.set_shader_parameter("damage",0. if shield == 0 else 1. - shield / (4. if home.active else 3.))
+	var panel := hard_mode or home.active
+	guard_ring.visible = shield > 0 and not panel
+	var direction := facing
+	var partner := hero.position if home.active else Vector3.INF
+	if home.active and shield > 0:
+		var offset := story.lini.position - hero.position
+		if home.intangible():
+			# Keep the lesson shield between the pair and the soldier even
+			# when the cursor moves or the hero turns to present his sword.
+			direction = story.right*.8 - story.forward*.6
+			partner = story.lini.position
+		elif not hard_mode:
+			var threat = nearest_foe()
+			if threat: direction = hero.position.direction_to(threat.body.position)
+			if offset.length() <= 3.: partner = story.lini.position
+		elif offset.length() <= 3.5 and offset.dot(direction) <= FrostShield.FRONT_OFFSET:
+			partner = story.lini.position
+	frost_shield.update_guard(hero.position,direction,shield > 0 and panel and hero.visible,partner,home.intangible())
+	frost_shield.glass_ink.set_shader_parameter("damage",0. if shield == 0 else 1. - shield / (4. if home.active else 3.))
 
 func shield_covers(source: Variant, companion := false) -> bool:
 	if shield <= 0: return false
@@ -1080,6 +1091,7 @@ func absorb_hit(source, from_king := false):
 		if boss_shield_hits >= 2: shield = 0
 	shield_fx.impact(self,source,shield == 0)
 	if shield == 0: clear_shield()
+	elif home.active: update_shield_view()
 	message("The king broke your shield" if from_king and shield == 0 else "Shield absorbed a hit")
 	audio.play("parry")
 
@@ -1445,9 +1457,7 @@ func tick_run(dir: Vector3, dt: float):
 	if home.active:
 		home.tick(dt)
 		if mode != "run": return
-		if home.stage == "lesson":
-			coat.update_motion(Vector3.ZERO,timer+home.elapsed*.38,dt*.38)
-			return
+		if home.stage == "lesson": dt *= .12
 	shield_fx.tick(dt)
 	if shield > 0:
 		shield_left -= dt
@@ -1501,6 +1511,10 @@ func tick_run(dir: Vector3, dt: float):
 	if mode != "run": return
 	var brush := bushes.brush_at(hero.position, timer)
 	coat.update_motion(speed, timer, dt, brush)
+	if home.stage == "lesson":
+		story.walk_to(story.lini,hero.position + story.forward*1.28 + story.right*1.13,dt*2.)
+		face(home.first.body,story.lini.position-home.first.body.position,dt)
+		return
 	pistol.tick(dt)
 	if mode != "run": return
 	knives.tick(dt)
@@ -1562,10 +1576,16 @@ func show_map():
 
 func _input(event):
 	if not is_node_ready() or mode == "reviving": return
-	if mode == "run" and home.stage == "lesson" and not (event is InputEventKey and event.keycode == KEY_ESCAPE):
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			activate_shield()
-		return
+	if home.stage in ["counter","lesson"] and mode in ["home_scene","run"]:
+		var shield_press: bool = (
+			(event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)
+			or (event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER])
+		)
+		if shield_press:
+			if home.stage == "lesson": activate_shield()
+			elif home.elapsed >= home.COUNTER_END - .6: home.shield_queued = true
+			return
+		if not (event is InputEventKey and event.keycode == KEY_ESCAPE): return
 	if event is InputEventKey and event.keycode == KEY_G:
 		if mode == "run" and not event.echo:
 			if not event.pressed:

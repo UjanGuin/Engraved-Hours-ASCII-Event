@@ -7,7 +7,9 @@ var s:
 	get: return g.story
 var music_player: AudioStreamPlayer
 var hit := 0
-var focus := Vector3.ZERO
+const DROP_START := 2.85
+const IMPACT := 3.74
+var drop: Label3D
 var contact := Vector3.ZERO
 var tip := Vector3.ZERO
 var knife: Node3D
@@ -32,6 +34,7 @@ func stop_music():
 		music_player.queue_free()
 		music_player = null
 	if is_instance_valid(knife): knife.queue_free()
+	if is_instance_valid(drop): drop.queue_free()
 
 func view(at: Vector3, size: float, direction := Vector3.ZERO):
 	var offset: Vector3 = g.PITCH.rotated(Vector3.UP,PI) if direction.is_zero_approx() else direction
@@ -74,11 +77,13 @@ func tick(dt: float):
 
 func arrival(t: float, dt: float):
 	var feet: Vector3 = g.hero.position
-	var mark: Vector3 = s.local(h.START) - s.forward * 4.
-	focus = mark
+	# Land four metres ahead, on the open side of the pair. A straight-on
+	# approach would put the impact directly behind the swordsman's hat.
+	var approach: Vector3 = s.forward * .8 + s.right * .6
+	var mark: Vector3 = s.local(h.START) - approach * 4.
 	var centre: Vector3 = feet + Vector3.UP*g.PLAYER_CENTER
-	if t < 2.85:
-		var p := smoothstep(0.,2.85,t)
+	if t < DROP_START:
+		var p := smoothstep(0.,DROP_START,t)
 		# Approach from outside the facade. Swing behind the pair only
 		# after the camera is closer to them than the palace is.
 		var orbit := smoothstep(.68,1.,p)
@@ -97,7 +102,7 @@ func arrival(t: float, dt: float):
 		g.camera.position = aim + offset*distance
 		g.camera.look_at(aim,Vector3.UP)
 		var pace: Vector3 = -s.forward*.55
-		g.hero.position = s.local(h.START) - pace*(2.85-t)
+		g.hero.position = s.local(h.START) - pace*(DROP_START-t)
 		s.lini.position = g.hero.position + s.right*.97
 		s.lini.animate_walk(.55*dt,t,dt)
 		g.pose(g.hero,sin(t*6.)*.46,0.,0.,0.)
@@ -116,7 +121,25 @@ func arrival(t: float, dt: float):
 		s.lini.reset_physics_interpolation()
 		centre = g.hero.position + Vector3.UP*g.PLAYER_CENTER
 	g.coat.update_motion(Vector3.ZERO,t,dt)
-	if t >= 3.7 and h.first == null:
+	if t < IMPACT:
+		if not is_instance_valid(drop):
+			drop = Label3D.new()
+			drop.text = "@"
+			drop.font = g.hud.mono
+			drop.font_size = 80
+			drop.pixel_size = .0075
+			drop.modulate = Color("#ff3647")
+			drop.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			drop.shaded = false
+			drop.outline_modulate = Color("#b7142c")
+			drop.outline_size = 2
+			g.street.add_child(drop)
+		var fall := inverse_lerp(DROP_START,IMPACT,t)
+		drop.position = mark + Vector3.UP * lerpf(6.7,.22,fall*fall)
+	elif h.first == null:
+		if is_instance_valid(drop):
+			drop.queue_free()
+			drop = null
 		h.first = g.add_foe(0,mark)
 		g.audio.play("fire",.76)
 	if h.first != null:
@@ -128,9 +151,12 @@ func arrival(t: float, dt: float):
 			hit = 1
 			g.audio.play("ready",.66)
 	var close := smoothstep(5.6,6.1,t) * (1.-smoothstep(6.84,8.22,t))
-	var face: Vector3 = mark + Vector3.UP*1.61 + s.forward*.18
-	view(centre.lerp(face,close),lerpf(g.zoom,1.1,close))
-	g.engraving.set_shader_parameter("reunion",close > .2)
+	var face: Vector3 = mark + Vector3.UP*1.61 + approach*.18
+	var direction: Vector3 = s.forward.lerp(approach,close) + Vector3.UP * .39
+	view(centre.lerp(face,close),lerpf(g.zoom,1.1,close),direction)
+	# Keep the foreground weapon out of the eye close-up.
+	g.camera.near = .1 + 3. * close
+	g.engraving.set_shader_parameter("reunion",t < 6.84 or close > .2)
 	var quake := smoothstep(3.35,3.85,t)*(1.-smoothstep(4.15,5.,t))
 	g.camera.h_offset = sin(t*57.)*.064*quake
 	g.camera.v_offset = sin(t*88.)*.075*quake
@@ -162,25 +188,37 @@ func counter(t: float, dt: float):
 		var approach: Vector3 = s.lini.position + s.right*1.17 - s.forward*.9
 		g.footwork(enemy,approach-enemy.body.position,.02,2.,dt)
 		if t > 3.: g.face(enemy.body,s.lini.position-enemy.body.position,dt)
-		if t >= 3.45:
+		if t >= h.COUNTER_END:
 			g.stored_shields = maxi(1,g.stored_shields)
 			hit = 0
 			controls("lesson")
+			if h.shield_queued: h.raise_barrier()
 
 func barrier(t: float, dt: float):
 	var enemy = h.first
-	var target: Vector3 = g.hero.position + (enemy.body.position-g.hero.position).normalized()*3.36
+	var panel: Vector3 = g.frost_shield.position.slide(Vector3.UP)
+	var normal: Vector3 = g.frost_shield.basis.z.normalized()
+	# At phase .33 the light soldier's tip reaches 2.71 units forward
+	# and .39 to his sword side. Centre that contact on the curved glass.
+	var side: Vector3 = g.frost_shield.basis.x.normalized()
+	var target: Vector3 = panel + (normal*2.71 - side*.39)*enemy.body.scale.x
 	if t < .6:
-		enemy.body.position = enemy.body.position.move_toward(target,dt*6.)
-		g.face(enemy.body,g.hero.position-enemy.body.position,dt)
+		enemy.body.position = enemy.body.position.move_toward(target,dt*9.)
+		g.face(enemy.body,-normal,dt)
+		g.face(g.hero,normal,dt*.55)
 	elif t < 3.6:
+		g.face(enemy.body,-normal,1.)
 		var phase := fmod(t-.6,1.)
-		g.Cut.enemy_pose(enemy,clampf((phase-.42)*2.6,-1.,1.))
-		if t >= 1.16+hit and hit < 3:
-			g.absorb_hit(enemy.body.position)
+		var contact_now := hit < 3 and t >= 1.02 + .33/2.6 + hit
+		g.Cut.enemy_pose(enemy,.33 if contact_now else clampf((phase-.42)*2.6,-1.,1.))
+		if contact_now:
+			g.absorb_hit(g.sword_tip(enemy.weapon()))
 			hit += 1
 	else:
 		g.Cut.reset(enemy.body)
+		# Present the grip to Lini from the same side, regardless of mouse aim.
+		g.facing = (s.forward + s.right * .82).normalized()
+		g.face(g.hero,g.facing,dt*.28)
 		if t > 5.1:
 			hit = 0
 			h.set_stage("awaken",true)
@@ -193,16 +231,31 @@ func barrier(t: float, dt: float):
 
 func awaken(t: float, dt: float):
 	var hand: Node3D = g.pistol.arm
-	hand.rotation.x = lerpf(hand.rotation.x,.82,1.-exp(-7.*dt))
+	var present := smoothstep(0.,.72,t) * (1. - smoothstep(5.55,6.76,t))
+	hand.rotation.x = .82 * present
 	var weapon: Node3D = knife if is_instance_valid(knife) else (g.pistol.held if g.pistol.equipped else g.pistol.sword)
+	if weapon == g.pistol.sword:
+		var upright: Vector3 = Vector3.UP + s.forward*.7 - s.right*.16
+		var local := (hand.global_basis.inverse() * upright).normalized()
+		var rest := Quaternion(Vector3.UP,g.Cut.REST_BLADE.normalized())
+		weapon.quaternion = rest.slerp(Quaternion(Vector3.UP,local),present)
 	contact = weapon.global_position
 	tip = weapon.to_global(Vector3.UP*1.83 if weapon == g.pistol.sword else Vector3.FORWARD*.36)
 	var point := contact.lerp(tip,.15)
-	var approach: Vector3 = point - s.forward*.51 - s.right*.24
-	approach.y = 0.
-	s.walk_to(s.lini,approach,dt)
-	g.face(s.lini,point.slide(Vector3.UP)-s.lini.position,dt)
-	h.ally.reach(point,dt)
+	if t < 5.5:
+		var approach: Vector3 = g.hero.position + s.right*1.42 + s.forward*.36
+		s.walk_to(s.lini,approach,dt)
+		g.face(s.lini,point.slide(Vector3.UP)-s.lini.position,dt)
+		h.ally.reach(point,dt)
+	else:
+		# Clear the player's silhouette as the flash fades and control returns.
+		var arc := lerpf(.25,2.50,(t-5.5)/1.3)
+		var cover: Vector3 = s.right*cos(arc) + s.forward*sin(arc)
+		s.walk_to(s.lini,g.hero.position + cover*1.46,dt)
+		g.face(s.lini,h.first.body.position-s.lini.position,dt)
+		g.facing = g.hero.position.direction_to(h.first.body.position)
+		g.face(g.hero,g.facing,dt*.25)
+		h.ally.relax(dt)
 	var focus_amount := smoothstep(.28,2.25,t)*(1.-smoothstep(4.2,5.5,t))
 	var centre: Vector3 = g.hero.position + Vector3.UP*g.PLAYER_CENTER
 	view(centre.lerp(contact.lerp(tip,.45),focus_amount),lerpf(g.zoom,3.45,focus_amount))

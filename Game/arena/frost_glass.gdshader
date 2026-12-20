@@ -14,8 +14,22 @@ float frost_noise(vec2 at) {
 }
 
 uniform float damage;
+uniform float half_width = .54;
+uniform float arc_depth = 0.;
+uniform bool rail = false;
+
+// The glass and the two horizontal rails share one circular cross-section.
+// arc_depth is the distance from the middle of the panel to its ends.
+void vertex() {
+	if (arc_depth > 0.) {
+		float x = clamp(VERTEX.x / .54, -1., 1.) * half_width;
+		float radius = (half_width * half_width + arc_depth * arc_depth) / (2. * arc_depth);
+		VERTEX.z -= radius - sqrt(radius * radius - x * x);
+	}
+}
+
 void fragment() {
-	vec2 edge_distance = min(UV, 1.0 - UV) * vec2(1.08, 1.88);
+	vec2 edge_distance = min(UV, 1.0 - UV) * vec2(half_width * 2., 1.88);
 	float frost = frost_noise(UV * vec2(14.0, 23.0));
 	float edge = 1.0 - smoothstep(.015, .16 + frost * .07, min(edge_distance.x, edge_distance.y));
 	float vein = 1.0 - smoothstep(.009, .028, abs(UV.x - UV.y * .37 - .29 + (frost - .5) * .08));
@@ -26,4 +40,8 @@ void fragment() {
 	float split = (1.-smoothstep(.01,.08,crack)) * (1.-smoothstep(damage*.63,damage*.63+.04,length(d)));
 	ALBEDO += vec3(split);
 	ALPHA = .38 + edge * .34 + frost * .16 + vein * .08 + split;
+	if (rail) {
+		ALBEDO = vec3(.686, .89, .976);
+		ALPHA = .88;
+	}
 }

@@ -16,12 +16,10 @@ func tick(dt: float):
 func impact(g, source, shattered: bool, ward := false):
 	var centre: Vector3 = g.story.lini.position if ward else g.hero.position
 	var ray: Vector3 = centre.direction_to(source) if source != null else g.facing
-	var radius := 3. if g.home.active and not ward else .82
-	var at := centre + ray * radius
-	if g.hard_mode and not ward and not g.home.intangible():
-		var tangent: Vector3 = g.facing.cross(Vector3.UP)
-		at = centre + g.facing*.86 + tangent*ray.dot(tangent)*radius*.66
-	impacts.append({"at":at + Vector3.UP*1.23,"age":0.,"broken":shattered})
+	var at := centre + ray * .82 + Vector3.UP*1.23
+	if g.frost_shield.visible and not ward:
+		at = g.frost_shield.impact_point(source if source != null else centre)
+	impacts.append({"at":at,"age":0.,"broken":shattered})
 
 func draw(hud,g):
 	for impact_data in impacts:
@@ -35,12 +33,12 @@ func draw(hud,g):
 			for i in 52:
 				var delta := Vector2.from_angle(i*2.4)*(32.+((i*17)%76))
 				hud.draw_char(hud.mono,at+delta*t+Vector2.DOWN*t*t*75.,"+*/:x"[i%5],15,tint)
-	if g.shield <= 0 or (g.hard_mode and not g.home.intangible()): return
-	var loss: int = (4 if g.home.active else 3)-g.shield
+	if not g.guard_ring.visible: return
+	var loss: int = 3-g.shield
 	for i in loss:
 		var angle := 2.4*i+.4
 		var normal: Vector3 = g.story.forward.rotated(Vector3.UP,angle)
-		var edge: Vector3 = g.hero.position + normal * (2.96 if g.home.active else .8)
+		var edge: Vector3 = g.hero.position + normal*.8
 		var points := PackedVector2Array()
 		for j in 7:
 			points.append(g.screen_pos(edge + Vector3.UP*(.06+.15*j) + g.story.right*.07*sin(j*4.)))

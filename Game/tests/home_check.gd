@@ -40,21 +40,65 @@ func run(t, game):
 		g.armoury.equipped = sword
 		g.begin_home(true,false)
 		check(h.remaining() == 900 and g.foes.is_empty(),"starts at 900 with no door guards")
+		if sword == 0:
+			scene(3.4)
+			var drop: Label3D = h.scenes.drop
+			var at := drop.position
+			var ground := at.slide(Vector3.UP)
+			check(not drop.no_depth_test and is_equal_approx(ground.distance_to(g.hero.position),4.),"depth-tested glyph falls four metres ahead")
+			var side: Vector3 = g.camera.global_basis.x
+			check((ground-g.hero.position).dot(side) > 2. and (ground-g.story.lini.position).dot(side) > 2.,"drop clears both silhouettes")
+			scene(.28)
+			check(drop.position.y < at.y and drop.position.slide(Vector3.UP).is_equal_approx(ground),"vertical drop")
+			scene(.5)
+			check(h.scenes.drop == null and h.first.body.position.is_equal_approx(ground) and h.first.fissure.get_parent() == h.first.body,"crack and soldier use the impact point")
 		scene(8.4)
 		var first = h.first
-		check(h.stage == "first" and first.eyes.visible and first.emerging == 0.,"red eyes before control")
+		check(h.stage == "first" and first.eyes.visible and first.emerging == 0. and first.fissure == null,"red eyes and no lingering fissure before control")
 		runner.advance(1.7)
 		var original: float = first.power
 		g.strike()
 		runner.advance(.8)
 		check(h.stage == "counter" and first.power == original and first.recoil == Vector3.ZERO and g.effects.drops.is_empty(),"intangible first contact with sword %d" % sword)
-		scene(3.6)
-		check(h.stage == "lesson" and g.stored_shields == 1,"free tutorial shield")
-		runner.click(MOUSE_BUTTON_RIGHT)
-		scene(3.7)
+		if sword == 1:
+			scene(3.1)
+			runner.click(MOUSE_BUTTON_RIGHT)
+			check(h.stage == "counter" and h.shield_queued,"early shield click waits for the counter")
+			scene(.4)
+		else:
+			scene(3.6)
+			check(h.stage == "lesson" and g.stored_shields == 1,"free tutorial shield")
+			if sword == 2:
+				runner.press_key(KEY_ENTER)
+			elif sword == 3:
+				var before: Vector3 = g.hero.position
+				runner.advance(1.,-g.story.forward)
+				check(g.hero.position.distance_to(before) > .1 and h.stage == "lesson","movement during the shield lesson")
+				runner.press_key(KEY_ESCAPE)
+				runner.advance(3.)
+				check(g.mode == "pause" and g.shield == 0,"pause stops the countdown")
+				runner.press_key(KEY_ESCAPE)
+				runner.advance(2.1)
+			else:
+				runner.click(MOUSE_BUTTON_RIGHT)
+		check(h.stage == "barrier" and g.stored_shields == 0 and g.shield == 4,"shield activates once for sword %d" % sword)
+		var panel = g.frost_shield
+		check(panel.visible and not g.guard_ring.visible and panel.scale.x > 1. and panel.scale.y == 1.,"wide rectangular barrier")
+		var edge: float = panel.PANEL_WIDTH * panel.scale.x * .5
+		check(is_zero_approx(panel.surface_depth(0.)) and panel.surface_depth(edge) < 0. and is_equal_approx(panel.surface_depth(-edge),panel.uprights[0].position.z),"curved glass meets both rails")
+		for i in 3:
+			for frame in 150:
+				if h.scenes.hit > i: break
+				h.scene_tick(1./120.)
+			var tip: Vector3 = g.sword_tip(first.weapon())
+			var local: Vector3 = panel.to_local(tip)
+			check(absf(local.z-panel.surface_depth(local.x*panel.scale.x)) < .01 and absf(local.x) < panel.PANEL_WIDTH*.5 and absf(local.y) < panel.PANEL_HEIGHT*.5,"sword meets the panel at hit %d" % i)
+			check(not g.shield_fx.impacts.is_empty() and g.shield_fx.impacts.back().at.distance_to(tip) < .04,"ripple follows the tip")
+		scene(.5)
 		check(g.shield == 1 and ally.hp == 100. and g.power > 0.,"three harmless barrier hits")
 		scene(9.)
 		check(h.stage == "duel" and h.enchanted and g.shield == 0 and g.armoury.equipped == sword,"enchanted sword %d" % sword)
+		check(g.story.lini.position.distance_to(g.hero.position) > 1.,"clear space for the duel")
 		g.hit_foe(first,15.,Vector3.ZERO)
 		check(first.fractures == 1 and h.total_damage == 15.,"divine strike")
 		g.hit_foe(first,100.,Vector3.ZERO)
@@ -98,6 +142,12 @@ func run(t, game):
 	check(not g.play_counter.attempted,"test transitions have no network activity")
 	g.title_screen()
 	check(not h.active and g.story.lini == null and not g.story.visible,"clean title after escape")
+	g.begin(false,true)
+	g.resume_run()
+	g.stored_shields = 1
+	g.activate_shield()
+	check(g.frost_shield.visible and g.frost_shield.scale.is_equal_approx(Vector3.ONE) and g.frost_shield.arc_depth == 0.,"original flat panel after returning to practice")
+	g.title_screen()
 
 func verify_ally():
 	var emerging = g.add_foe(F.LIGHT,g.hero.position+g.story.right*2.)
@@ -116,6 +166,7 @@ func verify_ally():
 	g.stored_shields = 1
 	g.activate_shield(g.screen_pos(g.hero.position+g.facing*3.+Vector3.UP*g.PLAYER_CENTER))
 	check(g.shield == 4 and g.shield_left == 8.,"shared shield")
+	check(g.frost_shield.visible and not g.guard_ring.visible and g.frost_shield.scale.x > 1.,"rectangular shared shield during travel")
 	var front: Vector3 = g.hero.position + g.facing*2.
 	check(g.shield_covers(front,true) and g.shield_covers(g.hero.position-g.facing*2.,true) != g.hard_mode,"companion coverage")
 	ally.damage(10.,front)

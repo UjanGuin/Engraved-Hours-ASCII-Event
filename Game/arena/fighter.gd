@@ -14,6 +14,7 @@ const EXTRA_HP := [5,6,7,5,6,7,6,7,5]
 const EXTRA_DAMAGE := [2,2,3,2,2,3,3,3,2]
 var corrupted := false
 var emerging := 0.
+var fissure: MultiMeshInstance3D
 var eyes: Node3D
 var targeting_lini := false
 var redirect := 0.
@@ -40,10 +41,31 @@ func corrupt(street):
 		eye.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	eyes.hide()
 	torso.position.y = -2.7
+	# Anchor the warning to the feet, independent of the rising torso.
+	fissure = MultiMeshInstance3D.new()
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = QuadMesh.new()
+	batch.instance_count = 81
+	for i in batch.instance_count:
+		batch.set_instance_transform(i,Transform3D.IDENTITY)
+	fissure.multimesh = batch
+	fissure.custom_aabb = AABB(Vector3(-1.5,-.1,-1.5),Vector3(3.,1.7,3.))
+	fissure.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://arena/emergence.gdshader")
+	fissure.material_override = ink
+	body.add_child(fissure)
 	body.reset_physics_interpolation()
 
 func rise(dt: float):
 	emerging = maxf(0.,emerging - dt)
+	if fissure:
+		if emerging == 0.:
+			fissure.queue_free()
+			fissure = null
+		else:
+			fissure.material_override.set_shader_parameter("rise",1. - emerging/1.5)
 	var torso := body.get_node("Body")
 	torso.position.y = -2.7 * smoothstep(.08,1.12,emerging)
 	torso.rotation.x = -.28 * smoothstep(0.,.48,emerging)
