@@ -66,18 +66,22 @@ func tick(at: Vector2):
 		add_marker(placement(at, 1.0 if next_marker < 500 else -1.0))
 		gap += 5
 		next_marker += gap
+	if purchase_marker(at):
+		game.message("Checkpoint saved  ·  %d revivals left" % returns_left, 2.4)
+
+func purchase_marker(at: Vector2) -> bool:
 	for index in markers.size():
 		var marker := markers[index]
 		if not marker.visible or at.distance_squared_to(locations[index]) > .81: continue
 		if game.coins < PRICE:
 			game.message("Checkpoint costs 25 coins", .75)
-			return
+			return false
 		game.coins -= PRICE
 		checkpoint = locations[index]
 		for previous in range(index + 1): markers[previous].hide()
 		game.audio.play("found")
-		game.message("Checkpoint saved  ·  %d revivals left" % returns_left, 2.4)
-		return
+		return true
+	return false
 
 func placement(at: Vector2, side: float) -> Vector2:
 	# Place each stand beside the actual path, including detours and dashes.

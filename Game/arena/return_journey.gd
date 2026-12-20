@@ -9,7 +9,7 @@ const COUNTER_END := 3.45
 const START := Story.DOOR - Vector2(0., 26.)
 const GATE := START - Vector2(0., DISTANCE + 4.)
 const WAVE := [F.IRON, F.IRON, F.HEALER, F.IRON, F.IRON, F.IRON]
-const CHECKPOINTS := [730,555,375,190,0]
+const CHECKPOINTS := [730,555,375,190,4]
 var exit_at := GATE
 var active := false
 var stage := ""
@@ -21,6 +21,7 @@ var elapsed := 0.
 var enchanted := false
 var total_damage := 0.
 var checkpoint_index := 0
+var has_checkpoint := false
 var defence := 0.
 var interrupt := 0.
 var defenders := 0
@@ -32,7 +33,7 @@ var wards := 2
 var ward_hits := 0
 var hold_time := 40.
 var first
-var smoke := Vector3.ZERO
+var hint_flash := 0.
 var original_weapon := -1
 var start_weapon := 0
 var weapon := "Sword"
@@ -75,7 +76,8 @@ func start(game, save := {}, carry := {}):
 	story.inside = true
 	story.guards_left = 0
 	story.gate_push = 0.
-	g.perfect.hide()
+	g.perfect.show()
+	has_checkpoint = not save.is_empty() and not save.get("intro",true)
 	g.story_zoom_locked = true
 	hold_time = 51. if g.perfect_mode else (50. if g.hard_mode else 40.)
 	var data: Dictionary = carry if save.is_empty() else save
@@ -141,7 +143,6 @@ func start(game, save := {}, carry := {}):
 	g.street.reset_physics_interpolation()
 	if save.get("intro",true):
 		set_stage("encounter",true)
-		if save.is_empty(): snapshot(true)
 		scenes.music()
 	else:
 		enchanted = true
@@ -149,10 +150,11 @@ func start(game, save := {}, carry := {}):
 		g.zoom = 8.6
 		set_stage("travel")
 		g.spawn_in = 2.
-		if checkpoint_index == CHECKPOINTS.size(): start_defence()
+		if remaining() == 0: start_defence()
 		g.message("Checkpoint restored",2.)
 
 func cleanup():
+	g.perfect.hide()
 	scenes.stop_music()
 	g.engraving.set_shader_parameter("encounter_detail",0.)
 	if gate_glow: gate_glow.queue_free()
@@ -168,20 +170,21 @@ func gear() -> Dictionary:
 		"sword":g.armoury.equipped,"outfit":g.costume_index,"progress":g.armoury.progress,
 		"blossom":story.lini.blossom,"power":g.maximum}
 
-func snapshot(intro := false):
+func snapshot():
+	has_checkpoint = true
 	var data := gear()
 	data.merge({"version":1,"hard":g.hard_mode,"perfect":g.perfect_mode,"position":here(),
 		"step":checkpoint_index,"elapsed":g.timer,"kills":g.kills,"coins":g.coins,"score":g.score,
 		"wave":g.wave,"damage":total_damage,"prayer":ally.prayer,"cooldowns":ally.cooldowns.duplicate(),
 		"rescues":ally.rescues,"blessings":ally.blessings,"dash":g.dash_cooldown,"hide":g.cooldown_left,
-		"looks":g.map_looks,"intro":intro,"cast_delay":ally.cast_delay,"exhaustion":ally.exhausted})
+		"looks":g.map_looks,"intro":false,"cast_delay":ally.cast_delay,"exhaustion":ally.exhausted})
 	if g.perfect_mode:
 		if g.perfect.pistol_route.is_finite(): data.gun_at = g.perfect.pistol_route
 		if g.perfect.knife_route.is_finite(): data.knife_at = g.perfect.knife_route
 	g.checkpoint = data
 	saving_failed = not g.save_stats()
 	if saving_failed: g.message("Checkpoint in memory only. Save failed.",4.)
-	elif not intro: g.message("Checkpoint saved",1.7)
+	else: g.message("Checkpoint saved",1.7)
 
 func here() -> Vector2:
 	return story.route(g.hero.position + story.origin())
@@ -200,12 +203,9 @@ func set_stage(value: String, cinematic := false):
 	elapsed = 0.
 	g.mode = "home_scene" if cinematic else "run"
 	if cinematic:
+		ally.detail.hide_traces()
 		g.reveal()
 		g.dash_left = 0.
-		if value == "counter" and g.swing > 0.:
-			g.cut_landed = true
-			g.hit_pause = 0.
-			return
 		g.swing = 0.
 		g.Cut.reset(g.hero)
 		g.pose(g.hero,0.,0.,0.,0.)
@@ -216,20 +216,22 @@ func intangible() -> bool:
 func tutorial() -> bool:
 	return intangible() or stage == "duel"
 
-func pass_through(at: Vector3):
+func pass_through():
+	hint_flash = .52
 	if stage != "first": return
-	smoke = at
 	first.windup = false
 	first.cut_time = 0.
 	first.impact_pause = 0.
 	first.velocity = Vector3.ZERO
 	g.Cut.reset(first.body)
 	g.notice_time = 0.
-	set_stage("counter",true)
+	set_stage("counter")
 
 func raise_barrier():
 	if stage != "lesson": return
 	shield_queued = false
+	if g.pistol.equipped: weapon = "Pistol"
+	elif weapon != "Knife" or g.swing > 0.: weapon = "Sword"
 	barrier_offset = story.lini.position - g.hero.position
 	g.stored_shields -= 1
 	g.shield = 4
@@ -288,11 +290,16 @@ func choose_target(f):
 
 func limit_step(next: Vector3) -> Vector3:
 	var centre: Vector3 = story.lini.position
-	var radius := 12.
-	if intangible():
-		centre = story.local(START)
-		radius = 1.75
-	return centre + (next - centre).limit_length(radius)
+	var current: Vector3 = g.hero.position
+	var radial: Vector3 = next-centre
+	var current_distance: float = current.distance_to(centre)
+	var distance: float = radial.length()
+	if distance <= current_distance or distance <= .001: return next
+	# Ease outward movement as Lini falls behind while keeping each step moving
+	# forward. The soft leash never snaps the player back to a fixed radius.
+	var far: float = smoothstep(8.,12.,current_distance)
+	var allowed: float = current_distance + (distance-current_distance)*(1.-far)
+	return centre + radial * minf(1.,minf(allowed,maxf(12.,current_distance))/distance)
 
 func shift(offset: Vector3):
 	story.lini.position -= offset
@@ -328,6 +335,8 @@ func right_click(cursor: Vector2):
 func tick(dt: float):
 	elapsed += dt
 	story.advance_caption(dt)
+	hint_flash = maxf(0.,hint_flash-dt)
+	if stage == "counter": return
 	if stage == "first":
 		var cover: Vector3 = g.hero.position + story.forward*1.28 + story.right*1.13
 		story.walk_to(story.lini,cover,dt)
@@ -345,8 +354,15 @@ func tick(dt: float):
 	elif stage == "travel":
 		var distance := remaining()
 		if checkpoint_index < CHECKPOINTS.size() and distance <= CHECKPOINTS[checkpoint_index]:
+			var side := 1. if checkpoint_index % 2 == 0 else -1.
+			var flag := here() + Vector2(side*1.28,-1.65)
+			for shop in g.shops:
+				if shop.visible and shop.position.distance_squared_to(story.local(flag)) < 2.25:
+					flag.x -= side*2.56
+					break
+			g.perfect.add_marker(flag)
 			checkpoint_index += 1
-			snapshot()
+		if g.perfect.purchase_marker(here()): snapshot()
 		if distance == 0: start_defence()
 		if g.perfect_mode:
 			if distance <= 831 and not g.knives.owned and not g.perfect.knife_route.is_finite():
@@ -359,6 +375,7 @@ func tick(dt: float):
 				g.message("Pistol nearby  ·  25 coins")
 
 func start_defence():
+	g.perfect.hide()
 	g.clean_foes()
 	set_stage("defend")
 	story.lines.clear()

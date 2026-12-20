@@ -31,11 +31,12 @@ var steps: Array[Dictionary] = []
 var walked := 0.
 var side := 1.
 var catching_up := false
+var flank := 1.
 var velocity := Vector3.ZERO
 var refuge := Vector3.ZERO
 var reconsider := 0.
 var safe_delay := 0.
-var path: Array[Vector3] = []
+var detail := preload("res://arena/companion_detail.gd").new()
 var reaching := false
 var arm_pose := Quaternion.IDENTITY
 var elbow_pose := Quaternion.IDENTITY
@@ -43,17 +44,18 @@ var elbow_pose := Quaternion.IDENTITY
 func setup(game, _level):
 	g = game
 	actor = game.story.lini
+	detail.setup(actor)
 
 func down() -> bool:
 	return hp <= 0.
 
 func shift(offset: Vector3):
 	for step in steps: step.at -= offset
-	for i in path.size(): path[i] -= offset
 
 func damage(amount: float, source: Vector3):
 	var h = g.home
-	if down() or protection > 0. or (h.intangible() and h.stage != "lesson"): return
+	if protection > 0. or (h.intangible() and h.stage != "lesson"): return
+	if down(): return
 	if h.ward_hits > 0:
 		h.ward_hits -= 1
 		g.shield_fx.impact(g,source,h.ward_hits == 0,true)
@@ -111,6 +113,7 @@ func last_prayer() -> bool:
 	g.power = g.maximum*.25
 	g.rest = 3.
 	invulnerable = 2.
+	detail.begin()
 	for f in g.foes:
 		if f.body.position.distance_to(g.hero.position) < 5.:
 			f.push(g.hero.position.direction_to(f.body.position)*2.7)
@@ -129,6 +132,7 @@ func choose(nearby: int) -> int:
 func cast(index: int):
 	pending = -1
 	touch = .56
+	detail.begin()
 	cooldowns[index] = DELAYS[index]
 	cast_delay = 4.
 	blessings += 1
@@ -202,18 +206,37 @@ func tick(dt: float):
 	var h = g.home
 	var defending: bool = h.stage == "defend"
 	safe_delay = .85 if nearby > 0 else maxf(0.,safe_delay-dt)
-	var avoiding := safe_delay > 0. and not defending
 	reconsider = maxf(0.,reconsider-dt)
 	if not defending and touch <= 0.: pending = choose(nearby)
 	var hero: Vector3 = g.hero.position
 	var gap: float = actor.position.distance_to(hero)
 	var facing: Vector3 = g.facing
 	var destination: Vector3 = hero - facing*1.65
-	if path.is_empty() or path.back().distance_to(hero) > .24: path.append(hero)
-	while path.size() > 1 and (path[0].distance_to(actor.position) < 1.42 or path.size() > 60): path.pop_front()
+	# Use actual travel, independent of aiming. Keep following until the
+	# player slows down, even if a soldier is still close behind us.
+	var travel: Vector3 = g.encounters.movement
+	var away := travel.dot((hero-actor.position).normalized())
+	if gap > 4.6 or (g.dash_left > 0. and gap > 2.): catching_up = true
+	elif gap <= 1.85: catching_up = false
+	var following := not defending and (catching_up or (travel.length() > 1. and away > .2))
+	var avoiding := safe_delay > 0. and not defending and not following
 	if defending:
 		pending = -1
 		destination = g.story.local(h.exit_at + Vector2(0,.76))
+	elif following:
+		refuge = Vector3.ZERO
+		reconsider = 0.
+		destination = hero.move_toward(actor.position,1.52)
+		if away > 1.:
+			# Reserve the braking distance needed to match the player's
+			# speed at the follow point without stopping and restarting.
+			var heading := travel.normalized()
+			var lateral: Vector3 = g.story.right.slide(heading)
+			var spread: float = (actor.position-hero).dot(lateral)
+			if absf(spread) > .54: flank = signf(spread)
+			# Stay in a separate screen lane on the long straightaway.
+			var behind := lerpf(1.52,1.20,lateral.length_squared())
+			destination = hero-heading*(behind-travel.length_squared()/46.) + lateral*flank*1.34
 	elif avoiding:
 		var shielded: bool = g.shield > 0
 		if reconsider <= 0. or shielded != (refuge.length() < 3.):
@@ -225,23 +248,20 @@ func tick(dt: float):
 		destination = hero - g.hero.basis.x.normalized()*.92
 	elif g.shield > 0:
 		destination = hero - facing*1.22
-	elif gap > 1.6 and path.size() > 1:
-		destination = path[0]
-	elif gap >= 1.45 and gap < 2.1: destination = actor.position
-	if gap > 5. or (g.dash_left > 0. and gap > 2.): catching_up = true
-	elif gap <= 1.85: catching_up = false
-	var pace := 6.5 if catching_up else (6. if pending >= 0 or defending else 4.56)
-	if avoiding and gap < 4.5: pace = 3.25
-	elif gap > 2. and nearby == 0: pace = maxf(pace,4.96)
-	if gap > 5. and not defending:
-		destination = hero if path.size() < 2 else path[0]
+	elif gap >= 1.45:
+		destination = hero.move_toward(actor.position,1.65) if gap > 2.1 else actor.position
+	var pace := 4.78
+	if avoiding: pace = 3.25
+	elif defending or pending >= 0: pace = 5.6
+	if following:
+		pace = 4.8 + 1.85*smoothstep(1.8,2.95,gap)
 	var before: Vector3 = actor.position
 	# Walk around bodies instead of snapping to a later point on the trail.
 	var delta := destination-before
 	var from_hero := before-hero
 	# Round the player instead of taking a shortcut through the swing.
-	var minimum := 2.55 if avoiding else 1.
-	if gap < minimum+.65 and delta.length() > .15 and from_hero.dot(delta) < 0.:
+	var minimum := 2.55 if avoiding else .9
+	if not following and gap < minimum+.65 and delta.length() > .15 and from_hero.dot(delta) < 0.:
 		var radial := from_hero.normalized()
 		var tangent := radial.cross(Vector3.UP)
 		if tangent.dot(delta) < 0.: tangent = -tangent
@@ -269,11 +289,11 @@ func tick(dt: float):
 	if channeling:
 		g.face(actor,-g.story.forward,dt)
 		for arm in actor.arms: arm.rotation.x = 1.43 if h.interrupt <= 0. else .42
-	elif avoiding:
+	elif avoiding or following:
 		# Send blessings from cover rather than running into the blades.
 		if pending >= 0 and actor.position.distance_to(hero) <= 4.: cast(pending)
 		if touch > 0.:
-			reach(hero+Vector3.UP*1.4,dt)
+			reach(g.hero.get_node("Body/OffArm").to_global(Vector3(0,-.54,-.03)),dt)
 		else: relax(dt)
 	elif pending >= 0 or touch > 0.:
 		g.face(actor,hero-actor.position,dt)

@@ -2,7 +2,7 @@ extends Node3D
 const StrikeAim = preload("res://arena/strike_aim.gd")
 
 const PRICE:= 25
-const SPEED:= 15.0
+const SPEED:= 27.0
 const RANGE:= 9.0
 const INTERVAL:= 0.52
 const PRACTICE_STALL := Vector2(38.0, 0.0)
@@ -137,9 +137,10 @@ func fire(cursor := Vector2.INF):
 	held.global_basis = Basis.looking_at(direction,Vector3.UP)
 	grip_rotation = held.quaternion
 	var muzzle := breech + direction*.29
-	var view: MeshInstance3D = game.street.part(self,"box",muzzle,Vector3(.069,.069,.42),Color("#ffe6a2"))
-	view.basis = held.global_basis
-	rounds.append({"view":view, "direction":direction, "remaining":RANGE, "aim":aim})
+	var view: MeshInstance3D = game.street.part(self,"box",muzzle,Vector3(.028,.028,.105),Color("#ffe6a2"))
+	view.quaternion = held.global_basis.orthonormalized().get_rotation_quaternion()
+	view.reset_physics_interpolation()
+	rounds.append({"view":view, "direction":direction, "remaining":RANGE, "aim":aim, "ahead":{}})
 
 func rebase(offset: Vector3):
 	for round_data in rounds: round_data.view.position -= offset
@@ -168,6 +169,12 @@ func tick(dt: float):
 			var body: Node3D = f.body.get_node("Body")
 			var plane := body.to_global(shot.aim.local) if f == shot.aim.target else body.global_position
 			var along := flat.dot(plane-start)/maxf(.001,ray.dot(flat))
+			# The soldier also moves between ticks. Catch a crossing in
+			# that interval even if this frame starts past its centre.
+			var id: int = f.get_instance_id()
+			var crossed: bool = shot.ahead.get(id,false) and along < 0.
+			shot.ahead[id] = along > distance
+			if crossed: along = 0.
 			if along < 0. or along > distance or along >= first: continue
 			var hit := start + ray*along
 			var local := body.to_local(hit)

@@ -14,17 +14,17 @@ Both modes offer **Simple**, which aims at enemies for you, and **Hard**, which 
 
 Checkpoint flags appear **170, 345, 525, 710 and 900 m** past the gate. Walk over a flag with **25 coins** to save your position. Before the final fight you can revive three times at the latest flag you bought. If a soldier defeats you, combat pauses for a short message. A golden light and chimes signal your return. Each revival resets power to **100/100** and keeps your score, coins and gear. Once the Demon King appears, a fatal hit from his blade, aura or fire ends the run even if you have revivals left.
 
-The title screen shows **Wins** beside Quit. Defeating the Demon King on any difficulty adds one win immediately. Wins are saved locally, alongside your separate Practice best score. Each rescue gives Lini an equal chance of appearing in an ivory robe with a butterfly clip or a navy vest with a pleated skirt.
+The title screen shows your rescue count beside **Level I**. Defeating the Demon King on any difficulty adds one win immediately. Wins are saved locally, alongside your separate Practice best score. Each rescue gives Lini an equal chance of appearing in an ivory robe with a butterfly clip or a navy vest with a pleated skirt.
 
 ## Level II — The Long Way Home
 
-After the palace zooms out, a red-eyed soldier rises in front of you. Attack once, then **right-click** or press **Enter** to shield Lini. During this lesson you can move in slow motion. The shield activates automatically after three seconds if you miss the prompt. The game supplies a shield if you need one. Wait for Lini to enchant your weapon, then finish the fight.
+After the palace zooms out, a red-eyed soldier rises in front of you. You can move and attack while he changes position, but your attacks pass through him. When the shield prompt lights up, **right-click** or press **Enter** to protect Lini. The game supplies a shield if you need one. Wait for Lini to enchant your weapon, then finish the fight.
 
-Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight run with regular dashes takes about nine minutes before fights. On this trip all difficulties save automatically after the first duel and at 730, 555, 375, 190 and 0 remaining. **Continue Level II** resumes the most recent checkpoint. Starting a new Level II run replaces that checkpoint.
+Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight run with regular dashes takes about nine minutes before fights. On every difficulty, checkpoint flags appear with 730, 555, 375, 190 and 4 left on the exit counter. Walk over a flag with **25 coins** to buy a checkpoint. The opening duel gives no free save. **Continue Level II** resumes your most recent saved checkpoint.
 
 - Stay close to Lini. She heals you and grants blessings automatically. Strike a soldier chasing her to draw its attention for four seconds.
 - A shared shield costs 6 coins and lasts up to eight seconds or four hits. The curved glass widens when Lini is beside you. Simple automatically faces the shield toward nearby enemies. In Hard and Perfect, face the attacker with Lini behind the shield.
-- If Lini falls, get within 1.5 metres and **hold E for two uninterrupted seconds**. You have ten seconds. If you fail, the game restores your checkpoint.
+- If Lini falls, get within 1.5 metres and **hold E for two uninterrupted seconds**. You have ten seconds. If you fail, you return to the last checkpoint bought on this run. Without one, the run ends.
 - At the gate, protect Lini for 40 seconds in Simple, 50 in Hard or 51 in Perfect. Getting hurt interrupts her for two seconds. **Double right-click** buys one of two shields that cover only Lini. Each costs 50 coins and blocks five hits.
 - Defeat the five Iron Guards and their Healer, then move beside Lini to escape. Your first escape earns 500 Armoury coins and a permanent golden sword trail. Later escapes still pay out your unspent field coins.
 

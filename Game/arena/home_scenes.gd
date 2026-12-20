@@ -66,16 +66,16 @@ func tick(dt: float):
 				g.begin(true,g.hard_mode,g.perfect_mode,true)
 				g.home.start(g,{},equipment)
 		"encounter": arrival(t,dt)
-		"counter": counter(t,dt)
 		"barrier": barrier(t,dt)
 		"awaken": awaken(t,dt)
 		"title":
 			if t >= 4.8:
 				controls("travel")
 				g.spawn_in = 1.
-				h.snapshot()
 		"failed":
-			if t >= 2.2: g.continue_home()
+			if t >= 2.2:
+				if h.has_checkpoint: g.continue_home()
+				else: g.finish_run()
 		"escape": escape(t,dt)
 
 func arrival(t: float, dt: float):
@@ -217,20 +217,17 @@ func guard_stance(dt: float):
 
 func counter(t: float, dt: float):
 	var enemy = h.first
-	if g.swing > 0.: g.advance_cut(dt)
 	if t < .7:
 		g.footwork(enemy,g.hero.position-enemy.body.position,1.3,5.,dt)
 	elif t < 1.55:
 		g.face(enemy.body,g.hero.position-enemy.body.position,dt)
 		g.Cut.enemy_pose(enemy,clampf((t-1.17)/.38,-1.,1.))
-		if t >= 1.31 and hit == 0:
+		if t >= 1.31 and hit == 0 and enemy.body.position.distance_to(g.hero.position) < 2.25:
 			hit += 1
 			g.power = maxf(1.,g.power-enemy.attack_damage())
 			g.audio.play("hurt")
-			g.pose(g.hero,0.,0.,.23,0.)
 	else:
 		g.Cut.reset(enemy.body)
-		g.pose(g.hero,0.,0.,0.,0.)
 		# Walk to striking distance before prompting the player. The shield
 		# can then rise without repositioning the attacker.
 		if not approach_start.is_finite(): approach_start = enemy.body.position
@@ -242,7 +239,7 @@ func counter(t: float, dt: float):
 		if t >= h.COUNTER_END:
 			g.stored_shields = maxi(1,g.stored_shields)
 			hit = 0
-			controls("lesson")
+			h.set_stage("lesson")
 			if h.shield_queued: h.raise_barrier()
 
 func block_at(t: float, contact_time: float):

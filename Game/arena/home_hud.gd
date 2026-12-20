@@ -5,7 +5,6 @@ const RED := Color("#ed525b")
 const PALE := Color("#f0e9db")
 const DARK := Color("#06090bea")
 const MINT := Color("#80e5be")
-const GLYPHS := "x+/.~:HN@"
 
 func line(hud, text: String, y: float, size: int, tint: Color, title := false):
 	hud.draw_string(hud.serif if title else hud.mono,Vector2(0.,y),text,HORIZONTAL_ALIGNMENT_CENTER,hud.size.x,size,tint)
@@ -28,29 +27,6 @@ func banner(hud, top: String, bottom: String, alpha: float, tint := GOLD):
 	for side in [-1.,1.]:
 		hud.draw_line(centre+Vector2(96.*side,-43.)*unit,centre+Vector2(204.*side,-43.)*unit,Color(tint,alpha*.65),1.5)
 		hud.draw_circle(centre+Vector2(96.*side,-43.)*unit,2.4,Color(tint,alpha))
-
-func cloud(hud, centre: Vector2, t: float, radius: float, tint: Color, count: int, lift := 0.):
-	for i in count:
-		var p := fposmod(i*.618+t,1.)
-		var offset := Vector2.from_angle(i*2.4+t*.65) * (radius*p) - Vector2.UP * (-lift*p)
-		hud.draw_char(hud.mono,centre+offset,GLYPHS[i%9],12,Color(tint,tint.a*sin(p*PI)))
-
-func ring(hud, g, at: Vector3, radius: float, tint: Color, width := 1.5):
-	var points := PackedVector2Array()
-	for i in 49:
-		var ray := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/48.)
-		points.append(g.screen_pos(at+ray*radius))
-	hud.draw_polyline(points,tint,width,true)
-
-func weapon(hud,g,base: Vector3,tip: Vector3,amount: float):
-	var a: Vector2 = g.screen_pos(base)
-	var b: Vector2 = g.screen_pos(tip)
-	var normal := (b-a).normalized().orthogonal()
-	for side in [-1.,1.]:
-		hud.draw_line(a+normal*side*4.,b,Color(GOLD,.48*amount),1.5,true)
-	for i in 6:
-		var p := fposmod(g.timer*.23+i/6.,1.)
-		hud.draw_char(hud.mono,a.lerp(b,p)+Vector2(-3,4),"+x*/:o"[i],12,Color(GOLD,.86*amount*sin(p*PI)))
 
 func edge_pointer(hud, point: Vector2, color: Color, label := ""):
 	var middle: Vector2 = hud.size * .5
@@ -80,51 +56,21 @@ func world(hud,g):
 	var h = g.home
 	if h.stage == "interlude": return
 	var l = h.ally
-	var t: float = h.elapsed
-	var hero: Vector2 = g.screen_pos(g.hero.position+Vector3.UP*1.35)
 	var lini: Vector2 = g.screen_pos(g.story.lini.position+Vector3.UP*1.57)
-	if g.mode == "run" and (l.down() or l.danger > 0. or g.hero.position.distance_to(g.story.lini.position) > 8.):
+	if g.mode == "run":
 		edge_pointer(hud,lini,RED if l.down() else GOLD,"LINI")
-	for step in l.steps:
-		var foot: Vector2 = g.screen_pos(step.at)
-		var toe: Vector2 = g.screen_pos(step.at + step.direction*.14)
-		var fade := smoothstep(0.,1.55,step.life)
-		for i in 3:
-			var at := foot.lerp(toe,i*.5)
-			hud.draw_circle(at,(1.15+i*.24),Color(GOLD,.53*fade),true,-1.,true)
-	if h.enchanted and g.hero.visible:
-		var amount := 1.-smoothstep(6.,11.,t) if h.stage == "escape" else 1.
-		if g.pistol.equipped:
-			weapon(hud,g,g.pistol.held.global_position,g.pistol.held.to_global(Vector3.FORWARD*.38),amount)
-
-		for shot in g.knives.airborne: cloud(hud,g.screen_pos(shot.view.position),t*2.,13.,GOLD,8)
-		for shot in g.pistol.rounds: cloud(hud,g.screen_pos(shot.view.position),t*2.,11.,GOLD,6)
+		for marker in g.perfect.markers:
+			if not marker.is_visible_in_tree(): continue
+			var spot: Vector2 = g.screen_pos(marker.position + Vector3.UP * 1.62)
+			if Rect2(98,125,hud.size.x-196,hud.size.y-220).has_point(spot):
+				hud.words(spot-Vector2(77,0),"CHECKPOINT · 25",16,GOLD)
 	for f in g.foes:
-		var ground: Vector2 = g.screen_pos(f.body.position)
 		if f.emerging > 0.:
-			edge_pointer(hud,ground,Color(RED,.42+.4*sin(f.emerging*14.)))
-			continue
-		if f.cloak > .6 or not Rect2(Vector2.ZERO,hud.size).grow(240.).has_point(ground): continue
-		var torso: Vector2 = g.screen_pos(f.body.position+Vector3.UP*1.4*f.body.scale.y)
-		# Eyes are depth-tested meshes on the head, never HUD overlays.
-		cloud(hud,torso,g.timer*.7,47.,Color("#231c24ac"),12,45.)
-	if l.recovery > 0.:
-		for i in 23:
-			var p := fposmod(g.timer*1.5+i*.618,1.)
-			hud.draw_char(hud.mono,lini.lerp(hero,p)+Vector2(sin(i)*9.,-sin(p*PI)*48.),"+",14,MINT if i%2 else GOLD)
-	if l.grace > 0. or l.invulnerable > 0.: cloud(hud,hero,g.timer,73.,GOLD,36,32.)
-	if l.touch > 0. or l.exhausted > 0.: cloud(hud,lini,g.timer,48.,GOLD,28,45.)
-	if h.ward_hits > 0 or l.protection > 0.:
-		hud.draw_arc(lini,76.,0.,TAU,64,Color("#96defdd6"),2.,true)
-		ring(hud,g,g.story.lini.position,.94,MINT)
+			edge_pointer(hud,g.screen_pos(f.body.position),Color(RED,.42+.4*sin(f.emerging*14.)))
 	if h.stage == "defend":
 		for i in h.wards:
 			var p: Vector2 = g.screen_pos(g.story.local(h.exit_at + Vector2((i*2.-1.)*2.,.6))+Vector3.UP*1.35)
 			hud.draw_colored_polygon(PackedVector2Array([p+Vector2(-12,-12),p+Vector2(12,-12),p+Vector2(10,5),p+Vector2(0,14),p+Vector2(-10,5)]),Color("#76c8e1ba"))
-		if l.channeling:
-			for arm in g.story.lini.arms:
-				cloud(hud,g.screen_pos(arm.to_global(Vector3.DOWN*.8)),t,28.,GOLD,18)
-
 
 func scene(hud,g):
 	var h = g.home
@@ -139,9 +85,6 @@ func scene(hud,g):
 			else: banner(hud,"LEVEL II","☠",1.,RED)
 		"encounter":
 			if t < .75: hud.draw_rect(area,Color(0.,0.,0.,1.-smoothstep(0.,.75,t)))
-		"counter":
-			if t < 1.45: cloud(hud,g.screen_pos(h.smoke),t,68.,Color("#241924"),85,80.)
-			if t > .55: caption(hud,"My sword went right through him…")
 		"awaken":
 			if t < 1.65: caption(hud,"Lini: Let me try something.",GOLD)
 		"title":
@@ -151,7 +94,7 @@ func scene(hud,g):
 			banner(hud,"LEVEL II","The Long Way Home",a)
 		"failed":
 			hud.draw_rect(area,Color("#090409ec"))
-			banner(hud,"RETURNING TO CHECKPOINT","Lini has fallen" if h.ally.down() else "You Died!",1.,RED)
+			banner(hud,"RETURNING TO CHECKPOINT" if h.has_checkpoint else "NO CHECKPOINT","Lini has fallen" if h.ally.down() else "You Died!",1.,RED)
 		"escape":
 			if t > 1. and t < 3.8: caption(hud,"Lini: Are we finally safe?")
 			if t >= 4. and t < 7.: caption(hud,"We're going home.",GOLD)
@@ -187,8 +130,12 @@ func status(hud,g):
 			caption(hud,"Reach Lini  ·  %ds left" % ceili(l.fallen),RED)
 		else: caption(hud,"Hold E for 2s  ·  %ds left" % ceili(l.fallen),GOLD)
 		hud.bar(Vector2(x-130,hud.size.y*.91),260,l.rescue/2.,MINT)
-	elif h.stage == "lesson":
-		caption(hud,"Shield Lini  ·  Right-click or Enter",RED if l.hurt > 0. else GOLD)
+	elif h.stage in ["counter","lesson"]:
+		var pulse := .5+.5*cos(h.elapsed*5.2)
+		var tint: Color = GOLD.lerp(PALE,maxf(pulse*.73,h.hint_flash/.52))
+		if l.hurt > 0.: tint = tint.lerp(RED,l.hurt/.4)
+		var hint := "My attacks pass through him!" if h.stage == "counter" else "Shield Lini  ·  Right-click or Enter"
+		caption(hud,hint,tint)
 	elif h.stage == "first": caption(hud,"Attack the red-eyed soldier")
 	elif g.hero.position.distance_to(g.story.lini.position) > 8.: caption(hud,"Stay close to Lini.",RED)
 	elif h.stage == "defend" and h.defence >= h.hold_time and g.foes.is_empty(): caption(hud,"Reach the exit together.",GOLD)

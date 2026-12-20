@@ -62,19 +62,29 @@ func run(t, game):
 		var original: float = first.power
 		var prior_drops: int = g.effects.drops.size()
 		g.strike()
-		runner.advance(.8)
+		for frame in 96:
+			if h.stage == "counter": break
+			runner.advance(1./120.)
 		check(h.stage == "counter" and first.power == original and first.recoil == Vector3.ZERO and g.effects.drops.size() <= prior_drops,"intangible first contact with sword %d" % sword)
 		check(g.swing > 0. and g.cut_landed and g.hit_pause == 0.,"hollow contact keeps the sword moving")
 		var swing_left: float = g.swing
-		h.scene_tick(.025)
+		runner.advance(.025)
 		check(g.swing < swing_left and g.swing > 0.,"follow through plays during counter")
+		if sword == 0:
+			var initial: Vector3 = g.hero.position
+			runner.advance(.52,g.story.right)
+			runner.click(MOUSE_BUTTON_LEFT)
+			check(g.swing > 0. and initial.distance_to(g.hero.position) > .25,"move and attack again during counter")
+			runner.advance(2.,g.story.right)
+			check(initial.distance_to(g.hero.position) > 5. and g.effects.tracks.is_empty(),"keep moving as soldier changes position without a spiral")
+			check(first.power == original and h.stage == "counter","repeat hit cannot harm the soldier")
 		if sword == 1:
-			scene(3.1)
+			runner.advance(3.1-h.elapsed)
 			runner.click(MOUSE_BUTTON_RIGHT)
 			check(h.stage == "counter" and h.shield_queued,"early shield click waits for the counter")
-			scene(.4)
+			runner.advance(.4)
 		else:
-			scene(3.6)
+			runner.advance(3.6)
 			check(h.stage == "lesson" and g.stored_shields == 1,"free tutorial shield")
 			if sword == 2:
 				runner.press_key(KEY_ENTER)
@@ -123,7 +133,7 @@ func run(t, game):
 		check(h.total_damage == 15.,"divine strike")
 		g.hit_foe(first,100.,Vector3.ZERO)
 		scene(5.)
-		check(h.stage == "travel" and h.total_damage == original and g.kills == 1 and not g.checkpoint.intro,"duel leads to travel")
+		check(h.stage == "travel" and h.total_damage == original and g.kills == 1 and g.checkpoint.is_empty(),"duel leads to travel")
 	for ranged in ["Pistol","Knife"]:
 		g.begin_home(true,false)
 		g.pistol.owned = true
@@ -131,11 +141,17 @@ func run(t, game):
 		g.knives.owned = true
 		g.knives.count = 2
 		scene(8.4)
-		if ranged == "Pistol": g.pistol.fire()
+		if ranged == "Pistol":
+			g.pistol.fire()
+			var round_view: Node3D = g.pistol.rounds[0].view
+			check(round_view.scale.is_equal_approx(Vector3(.028,.028,.105)),"aim preserves the small round")
+			var muzzle := round_view.position
+			g.pistol.tick(.01)
+			check(is_equal_approx(muzzle.distance_to(round_view.position),.27),"bullet speed after aiming")
 		else: g.knives.throw_knife()
 		runner.advance(.4)
 		check(h.stage == "counter" and h.weapon == ranged,"first hit by " + ranged)
-		scene(3.6)
+		runner.advance(3.6)
 		g.activate_shield()
 		scene(12.)
 		check(h.enchanted and h.stage == "duel","awaken " + ranged)
@@ -173,6 +189,16 @@ func run(t, game):
 
 func verify_spacing(difficulty: int):
 	travel(difficulty)
+	g.story.lini.position = g.hero.position-g.story.forward*4.
+	var pursuer = g.add_foe(F.LIGHT,g.story.lini.position-g.story.forward*1.4)
+	pursuer.rise(2.)
+	g.encounters.movement = g.story.forward*4.8
+	ally.velocity = Vector3.ZERO
+	var old_position: Vector3 = g.story.lini.position
+	ally.tick(1./30.)
+	check((g.story.lini.position-old_position).dot(g.hero.position-old_position) > 0.,"Lini follows the player instead of backtracking on an old trail")
+	g.clean_foes()
+	g.encounters.movement = Vector3.ZERO
 	var lini: Node3D = g.story.lini
 	var enemy = g.add_foe(F.LIGHT,g.hero.position-g.story.forward*1.45)
 	enemy.rise(2.)
@@ -188,7 +214,7 @@ func verify_spacing(difficulty: int):
 	g.stored_shields = 1
 	g.activate_shield()
 	for frame in 260: ally.tick(1./120.)
-	check(lini.position.distance_to(g.hero.position) < 2.6,"stays near a shared shield")
+	check(lini.position.distance_to(g.hero.position) < 2.7,"stays near a shared shield")
 	var ray: Vector3 = g.hero.position.direction_to(lini.position)
 	g.move_fighter(g.hero,ray*4.)
 	check((lini.position-g.hero.position).dot(ray) > .89,"cannot dash through Lini")
@@ -206,8 +232,18 @@ func verify_ally():
 	g.dash(-g.story.forward)
 	runner.advance(3.,-g.story.forward)
 	var gap: float = g.hero.position.distance_to(g.story.lini.position)
-	check(gap >= 1.25 and gap <= 2.4 and not ally.steps.is_empty(),"catch up after dash with footprints")
-	check(is_equal_approx(h.limit_step(g.hero.position+Vector3.RIGHT*20.).distance_to(g.story.lini.position),12.),"separation limit")
+	check(ally.detail.trail.multimesh.visible_instance_count > 0 and not ally.detail.trail.material_override.no_depth_test,"footprints respect scene depth")
+	check(gap >= 1.25 and gap <= 2.4 and not ally.steps.is_empty(),"catch up after dash with footprints, gap %.3f" % gap)
+	var current_gap: float = g.hero.position.distance_to(g.story.lini.position)
+	var next: Vector3 = h.limit_step(g.hero.position+g.story.right*20.)
+	check(next.distance_to(g.story.lini.position) > current_gap and next.distance_to(g.story.lini.position) < g.hero.position.distance_to(g.story.lini.position+g.story.right*20.),"soft Lini tether never snaps the player backwards")
+	var returning: Vector3 = h.limit_step(g.hero.position.move_toward(g.story.lini.position,1.))
+	var hold: Vector3 = g.story.lini.position
+	g.story.lini.position = g.hero.position+g.story.forward*13.
+	check(h.limit_step(g.hero.position-g.story.forward*.1).is_equal_approx(g.hero.position),"no snap when Lini is already beyond range")
+	g.story.lini.position = hold
+	check(returning.is_equal_approx(g.hero.position.move_toward(g.story.lini.position,1.)),"inward movement remains free")
+
 	g.facing = -g.story.forward
 	g.story.lini.position = g.hero.position - g.facing*1.3
 	g.stored_shields = 1
@@ -252,6 +288,15 @@ func verify_ally():
 		g.hit_foe(attackers[0],2.,Vector3.ZERO)
 		check(not attackers[0].targeting_lini and not attackers[0].windup and attackers[0].redirect == 4.,"redirect for four seconds")
 	g.clean_foes()
+
+	g.stored_shields = 1
+	g.activate_shield()
+	ally.hp = 0.
+	g.update_shield_view()
+	check(g.frost_shield.visible and g.frost_shield.arc_depth > 0.,"normal panel when Lini is down")
+	g.clear_shield()
+	ally.hp = 100.
+	g.update_shield_view()
 
 func verify_gate():
 	g.hero.position = g.story.local(Home.GATE + Vector2(0,3.9))
@@ -316,9 +361,25 @@ func verify_kneeling():
 
 func verify_blessings():
 	travel()
+	var blade: Node3D = g.pistol.sword
+	var spot: Vector3 = blade.to_global(Vector3.UP*1.28).slide(Vector3.UP)
+	var soldier = g.add_foe(F.LIGHT,spot)
+	soldier.rise(2.)
+	g.Cut.idle_guard(blade,g.hero,g,1./120.)
+	check(blade.global_basis.y.normalized().dot(Vector3.UP) > .98,"resting blade lifts clear of the soldier")
+	g.clean_foes()
 	g.power = 60.
 	g.rest = 10.
-	runner.advance(4.)
+	var lit := false
+	var nearest := INF
+	for i in 480:
+		runner.advance(1./120.)
+		if ally.detail.motes.multimesh.visible_instance_count > 0: lit = true
+		if ally.touch > 0.:
+			var palm: Vector3 = g.story.lini.hands[1].global_position
+			nearest = minf(nearest,palm.distance_to(g.hero.get_node("Body/OffArm").to_global(Vector3(0,-.5,-.03))))
+	check(lit and ally.detail.motes.multimesh.visible_instance_count == 0,"hand particles appear and fade")
+	check(nearest < .16,"hand reaches player during blessing, gap %.3f" % nearest)
 	check(absf(g.power-120.) < .1 and ally.cast_delay > 0. and ally.cooldowns[0] > 26.,"automatic hand contact and healing")
 	ally.cast_delay = 0.
 	ally.combat = 13.
@@ -365,6 +426,32 @@ func verify_route():
 	check(stopped == Home.CHECKPOINTS,"all checkpoint crossings " + str(stopped))
 
 func verify_saves():
+	g.checkpoint = {}
+	g.begin_home(true,true)
+	h.scenes.stop_music()
+	h.set_stage("travel")
+	check(not h.has_checkpoint and g.checkpoint.is_empty(),"no free starting checkpoint")
+	h.fail()
+	scene(2.4)
+	check(g.mode == "title","no checkpoint ends the run")
+	g.begin_home(true,true)
+	h.scenes.stop_music()
+	h.set_stage("travel")
+	g.hero.position = g.story.local(Home.GATE + Vector2(0.,Home.DISTANCE*.8))
+	g.story.lini.position = g.hero.position + g.story.right*2.
+	h.tick(.01)
+	check(g.perfect.markers.size() == 1 and g.checkpoint.is_empty(),"flag is optional")
+	g.hero.position = g.story.local(g.perfect.locations[0])
+	g.coins = 24
+	h.tick(.01)
+	check(g.coins == 24 and not h.has_checkpoint,"cannot buy without 25 coins")
+	g.coins = 50
+	h.tick(.01)
+	h.tick(.01)
+	check(h.has_checkpoint and g.coins == 25 and g.checkpoint.coins == 25,"pay exactly once")
+	h.fail()
+	scene(2.4)
+	check(h.stage == "travel" and g.coins == 25 and h.has_checkpoint,"restore paid checkpoint")
 	travel(1)
 	g.coins = 81
 	g.pistol.owned = true

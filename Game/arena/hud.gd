@@ -207,8 +207,6 @@ func _draw():
 				if plate.position.y == previous: break
 			plates.append(plate)
 			var anchor := plate.position + Vector2(half,24.)
-			if anchor.distance_to(p) > 40.:
-				draw_line(p, Vector2(anchor.x, plate.position.y), Color(tint,.45), 1.)
 			draw_rect(plate,Color("#070a0cb0"))
 			words(anchor - Vector2(width*.5, 6), label, 15, tint)
 			bar(anchor + Vector2(-19, 0), 38, f.power / f.maximum, tint, 3.0)

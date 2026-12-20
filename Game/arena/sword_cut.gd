@@ -103,6 +103,34 @@ const ARCS := [
 ]
 const DROP := [.065,.045,.105,.135,.09,.075,.09,.115]
 const BLADE_LENGTH := 1.83
+# Raise the resting blade before it would enter a nearby torso. The
+# clearance is measured against the unmodified pose, so the guard cannot
+# oscillate between raised and lowered as soon as it clears the soldier.
+static func idle_guard(blade: Node3D, owner: Node3D, game, dt: float, left := false):
+	var joint: Basis = blade.get_parent().global_basis.orthonormalized()
+	var local := REST_BLADE.normalized()
+	if left: local.x *= -1.
+	var hilt := blade.global_position
+	var tip := hilt + joint * local * BLADE_LENGTH * owner.scale.x
+	var lift := 0.
+	var reach_sq := 12.*owner.scale.x*owner.scale.x
+	for index in range(-2 if game.home.active else -1,game.foes.size()):
+		if index >= 0 and game.foes[index].emerging > .56: continue
+		var other: Node3D = game.story.lini if index == -2 else (game.hero if index == -1 else game.foes[index].body)
+		if other == owner or owner.position.distance_squared_to(other.position) > reach_sq: continue
+		var spine := other.position + Vector3.UP*.5
+		var crown := other.position + Vector3.UP*2.18*other.scale.y
+		var pair := Geometry3D.get_closest_points_between_segments(hilt,tip,spine,crown)
+		var clearance := pair[0].distance_to(pair[1]) - .42*other.scale.x
+		lift = maxf(lift,1.-smoothstep(.15,.56,clearance))
+	var raised := joint.inverse()*Vector3.UP
+	var target := Quaternion(Vector3.UP,local.slerp(raised,lift).normalized())
+	# Fast closing motion takes priority over the slower return to rest.
+	var weight := 1.-exp(-dt*12.)
+	if lift > 0.: weight = maxf(weight,lift)
+	blade.quaternion = blade.quaternion.slerp(target,weight)
+
+var opening_guard := Quaternion.IDENTITY
 var style := DIAGONAL
 var duration := DURATION
 var yaw := NAN
@@ -112,6 +140,7 @@ var aim := Vector3.INF
 var center := Vector3(-.11,-.245,-1.).normalized()
 
 func begin(actor: Node3D, direction: Vector3, point := Vector3.INF):
+	opening_guard = actor.get_node("Body/SwordArm/Sword").quaternion
 	yaw = actor.rotation.y
 	turn = wrapf(atan2(-direction.x,-direction.z) - yaw, -PI, PI)
 	aim = (point-actor.position).rotated(Vector3.UP,-yaw-turn) if point.is_finite() else Vector3.INF
@@ -186,7 +215,7 @@ func apply_pose(actor: Node3D, t: float, measure := false) -> Vector3:
 	var angle := (wrist-.5) * lerpf(2.*arc.x,2.*arc.y,wrist)
 	var normal := center.cross(tangent).normalized()
 	var frame := Quaternion(normal,angle) * Basis(tangent,center,-normal).get_rotation_quaternion()
-	var guard := rest_arm * Quaternion(Vector3.UP,REST_BLADE.normalized())
+	var guard := rest_arm * (opening_guard if t < .235 else Quaternion(Vector3.UP,REST_BLADE.normalized()))
 	var blade_weight := load * (1.-smoothstep(.71,1.,t))
 	var blade := frame
 	if blade_weight < 1.:
