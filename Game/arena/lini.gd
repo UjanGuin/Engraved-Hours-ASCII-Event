@@ -17,7 +17,17 @@ var head := Node3D.new()
 var locks := Node3D.new()
 var skirt := Node3D.new()
 var legs: Array[Node3D] = []
+var knees: Array[Node3D] = []
+var kneel := 0.
+var entry_pose: Dictionary = {}
+const HIP := Vector3(0,1.33,0)
+const THIGH := .64
+const FOLD := .78
 var arms: Array[Node3D] = []
+var elbows: Array[Node3D] = []
+var hands: Array[Node3D] = []
+const UPPER := .43
+const LOWER := .425
 var phase := 0.
 var motion := 0.
 
@@ -66,7 +76,29 @@ func shape(parent: Node3D, color: Color, rows: Array, pleats := 0):
 			surface.add_index(index)
 	surface.generate_normals()
 	var mesh := MeshInstance3D.new()
-	mesh.mesh = surface.commit()
+	if parent == skirt:
+		# Keep the pleats and their trim paired as the cloth settles over the lap.
+		var base := surface.commit_to_arrays()
+		var folded := base.duplicate(true)
+		var points: PackedVector3Array = folded[Mesh.ARRAY_VERTEX]
+		for i in points.size():
+			var v := points[i]
+			var t := clampf(-v.y / (1.21 if blossom else .61),0.,1.)
+			var hem := .782 if blossom else .444
+			v.y = -hem*t
+			v.x *= 1. + .12*t
+			var flare := (.55 if v.z < 0. else .87) if blossom else .32
+			v.z = v.z*(1.+t*flare) - t*(.19 if blossom else .16)
+			points[i] = v
+		folded[Mesh.ARRAY_VERTEX] = points
+		folded[Mesh.ARRAY_INDEX] = null
+		var fabric := ArrayMesh.new()
+		fabric.add_blend_shape("Fold")
+		fabric.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+		fabric.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,base,[folded])
+		mesh.mesh = fabric
+	else:
+		mesh.mesh = surface.commit()
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = .92
@@ -86,34 +118,42 @@ func build_outfit():
 		body.add_child(leg)
 		legs.append(leg)
 		leg.position = Vector3(s*.122, 1.33, 0)
-		# End each stocking just inside its hem, with enough overlap for a full step.
-		var stocking := [[-1.22,.064,.068], [-.94,.084,.091,.014]]
-		if blossom:
-			stocking.append([-.81,.081,.086])
-		else:
-			stocking.append_array([[-.68,.077,.082,-.012], [-.38,.099,.107], [-.22,.105,.111]])
-		shape(leg, Color("#595369"), stocking)
-		shape(leg, Color("#302439"), [
-			[-1.327,.091,.163,-.048], [-1.25,.093,.167,-.049],
-			[-1.18,.078,.097], [-1.025,.081,.082]])
-		shape(leg, PLUM if blossom else Color("#79604f"), [[-1.07,.084,.088],[-1.04,.085,.088]])
+		var knee := Node3D.new()
+		leg.add_child(knee)
+		knees.append(knee)
+		knee.position.y = -THIGH
+		var fabric := Color("#595369")
+		shape(leg,fabric,[[-.64,.084,.086],[-.38,.099,.107],[-.22,.105,.111]])
+		oval(knee,fabric,Vector3.ZERO,Vector3(.175,.18,.18))
+		shape(knee,fabric,[[-.58,.064,.068],[-.30,.084,.091,.014],[0,.084,.086]])
+		shape(knee, Color("#302439"), [
+			[-.687,.091,.163,-.048], [-.61,.093,.167,-.049],
+			[-.54,.078,.097], [-.385,.081,.082]])
+		shape(knee, PLUM if blossom else Color("#79604f"), [[-.43,.084,.088],[-.40,.085,.088]])
 		var arm := Node3D.new()
 		arms.append(arm)
 		body.add_child(arm)
 		arm.position = Vector3(s*.264, 2.022, 0)
 		arm.rotation.z = s*.095
-		oval(arm, SKIN, Vector3(0,-.812,-.083), Vector3(.118,.186,.107))
-		if blossom:
-			oval(arm, SKIN, Vector3(0,-.078,0), Vector3(.173,.3,.187))
-			shape(arm, IVORY, [
-				[-.82,.125,.18,.025], [-.74,.137,.186,.025], [-.50,.103,.128],
-				[-.34,.094,.102], [-.215,.099,.098], [-.16,.091,.098]])
-			shape(arm, Color("#c7a3cc"), [[-.784,.134,.19,.025],[-.749,.14,.193,.025]])
-		else:
-			shape(arm, CREAM, [
-				[-.762,.064,.069,-.068], [-.66,.076,.075,-.05], [-.6,.105,.11,-.04],
-				[-.42,.087,.09], [-.28,.091,.098], [-.06,.098,.102], [.04,.085,.09], [.077,.03,.048]])
-			shape(arm, Color("#e1c9b9"), [[-.76,.067,.072,-.068],[-.66,.08,.081,-.05]])
+		var elbow := Node3D.new()
+		arm.add_child(elbow)
+		elbows.append(elbow)
+		elbow.position.y = -UPPER
+		elbow.rotation.x = .18
+		var cloth := IVORY if blossom else CREAM
+		shape(arm,cloth,[[-.44,.083,.088],[-.26,.092,.10],[-.11,.104,.11],[.025,.084,.088],[.07,.035,.04]])
+		oval(arm,cloth,elbow.position,Vector3(.171,.177,.174))
+		shape(elbow,cloth,[[-.37,.061,.065],[-.31,.081,.082],[-.17,.091,.099],[-.05,.085,.092],[.012,.081,.082]])
+		shape(elbow,Color("#c7a3cc") if blossom else Color("#e1c9b9"),[[-.377,.063,.068],[-.326,.073,.078]])
+		var palm := Node3D.new()
+		elbow.add_child(palm)
+		hands.append(palm)
+		palm.position.y = -LOWER
+		oval(palm,SKIN,Vector3.ZERO,Vector3(.087,.145,.121))
+		oval(palm,SKIN,Vector3(-s*.025,-.012,-.059),Vector3(.052,.092,.046),s*.31)
+		for finger in 4:
+			var length := [.084,.098,.092,.071][finger] as float
+			oval(palm,SKIN,Vector3(0.,-.053-length*.35,(finger-1.5)*.024),Vector3(.036,length,.028))
 	shape(body, SKIN, [[1.88,.147,.128], [2.09,.134,.106], [2.14,.082,.085], [2.33,.087,.087]])
 	if blossom:
 		build_robe()
@@ -188,7 +228,7 @@ func build_hair():
 	# swings from its roots, keeping the facial features clear.
 	shape(head, hair, [
 		[-.175,.195,.122,.104],[-.04,.254,.184,.077],[.083,.265,.229,.029],
-		[.139,.25,.254,.004],[.218,.207,.203],[.277,.133,.134],[.303,.044,.048]])
+		[.139,.25,.254,.004],[.218,.207,.203],[.277,.133,.134],[.303,.044,.048],[.307,.001,.001]])
 	shape(locks, hair, [
 		[-1.16,.21,.048,.228],[-1.025,.318,.082,.208],[-.72,.3,.119,.149],
 		[-.35,.261,.135,.097],[-.12,.25,.155,.046],[.1,.22,.139,.034]], 10)
@@ -227,6 +267,44 @@ func build_hair():
 			oval(head, Color("#ff82af"), Vector3(-.214+s*.041,.123,-.228), Vector3(.081,.115,.035), -s*.66)
 			oval(head, Color("#ffbad4"), Vector3(-.214+s*.031,.064,-.227), Vector3(.064,.067,.036), s*.47)
 		oval(head, GOLD, Vector3(-.214,.092,-.248), Vector3(.027,.074,.03))
+
+func kneeling_pose(fallen: bool, time: float, dt: float):
+	# Preserve the current stride and arm gesture through the first part of the fall.
+	if fallen and kneel == 0.:
+		for part in [body,skirt,head,locks] + legs + arms + elbows:
+			entry_pose[part] = part.transform
+	kneel = move_toward(kneel,1. if fallen else 0.,dt/(.68 if fallen else .56))
+	var p := smoothstep(0.,1.,kneel)
+	var breath := sin(time*3.)*.014*p
+	var thigh := FOLD*p + .17*sin(p*PI)
+	var shin := -1.74*p
+	# The boot toe bears weight until the knees reach the ground.
+	var height := maxf(.106,.687*cos(shin)-.213*sin(shin)+.003)
+	var pelvis := Vector3(0,height+THIGH*cos(thigh),0)
+	var bow := -.38*p + breath
+	body.rotation = Vector3(bow,0.,0.)
+	body.position = pelvis - body.basis*HIP
+	skirt.rotation = Vector3(-bow,0.,0.)
+	skirt.scale = Vector3.ONE
+	for piece in skirt.get_children():
+		piece.set_blend_shape_value(0,p)
+	head.rotation = Vector3(.29-.38*p+breath,0.,-.06*p)
+	locks.rotation = Vector3(.20*p,0.,0.)
+	for i in 2:
+		var side := -1. if i == 0 else 1.
+		legs[i].rotation.x = thigh-bow
+		knees[i].rotation.x = shin-thigh
+		# Bend both elbows and rest the hands just inside the knees.
+		arms[i].rotation = Vector3(.06+.035*p,0.,side*(.095+.055*p))
+		elbows[i].rotation = Vector3(.18+1.16*p,0.,-side*.51*p)
+		hands[i].rotation = Vector3(.42*p,0.,side*.45*p)
+	if not entry_pose.is_empty():
+		var blend := smoothstep(0.,.30,kneel) if fallen else 1.
+		for part in entry_pose:
+			part.transform = entry_pose[part].interpolate_with(part.transform,blend)
+		if blend >= 1.: entry_pose.clear()
+	motion = 0.
+	phase = 0.
 
 func animate_walk(distance: float, time: float, dt: float):
 	phase += distance * 2.75

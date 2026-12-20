@@ -18,8 +18,6 @@ var fissure: MultiMeshInstance3D
 var eyes: Node3D
 var targeting_lini := false
 var redirect := 0.
-var fractures := 0
-var distortion := 0.
 
 func attack_damage() -> float:
 	return DAMAGE[kind] * UNIT + (EXTRA_DAMAGE[kind] if corrupted else 0.)
@@ -36,8 +34,11 @@ func corrupt(street):
 		if kind == SCOUT: cloaked_materials[mat] = mat.albedo_color
 	eyes = Node3D.new()
 	torso.add_child(eyes)
+	var visor := kind == KNIGHT or kind == SCOUT
+	var depth := .322 if kind == KNIGHT else (.307 if kind == SCOUT else .202)
 	for side in [-1.,1.]:
-		var eye = street.part(eyes,"box",Vector3(side*.105,2.046,-.317),Vector3(.16,.076,.05),Color("#ff1029"),Vector3(0,0,side*.23))
+		var eye = street.part(eyes,"box",Vector3(side*.099,2.027,-depth),
+			Vector3(.136,.055,.028),Color("#ff1029"),Vector3(0,0. if visor else side*.42,side*.19))
 		eye.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	eyes.hide()
 	torso.position.y = -2.7

@@ -5,6 +5,7 @@ const PANEL_HEIGHT := 1.88
 const SHARED_WIDTH := 1.90
 const PARTNER_REACH := 2.6
 const FRONT_OFFSET := .86
+const LESSON_OFFSET := 1.95
 const FRONT_DOT := .62
 const ARC_RATIO := .075
 var arc_depth := 0.
@@ -61,7 +62,7 @@ func update_guard(hero_position: Vector3, direction: Vector3, active: bool,
 		var lateral := clampf((partner-hero_position).dot(side),-PARTNER_REACH,PARTNER_REACH)
 		centre += side * lateral * .5
 		width = maxf(SHARED_WIDTH,PANEL_WIDTH + absf(lateral))
-	var distance := 1.95 if lesson else FRONT_OFFSET
+	var distance := LESSON_OFFSET if lesson else FRONT_OFFSET
 	position = centre + direction * distance + Vector3.UP * 1.07
 	rotation.y = atan2(direction.x, direction.z)
 	if not is_equal_approx(width,PANEL_WIDTH * scale.x):

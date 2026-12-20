@@ -5,7 +5,6 @@ const Story = preload("res://arena/palace_story.gd")
 const Companion = preload("res://arena/companion.gd")
 const Scenes = preload("res://arena/home_scenes.gd")
 const DISTANCE := Story.ROUTE_DISTANCE * .9
-const LESSON_SECONDS := 3.
 const COUNTER_END := 3.45
 const START := Story.DOOR - Vector2(0., 26.)
 const GATE := START - Vector2(0., DISTANCE + 4.)
@@ -26,6 +25,7 @@ var defence := 0.
 var interrupt := 0.
 var defenders := 0
 var shield_queued := false
+var barrier_offset := Vector3.ZERO
 var pending_click := 0.
 var click_at := Vector2.ZERO
 var wards := 2
@@ -145,6 +145,7 @@ func start(game, save := {}, carry := {}):
 		scenes.music()
 	else:
 		enchanted = true
+		g.skin.bless(1.)
 		g.zoom = 8.6
 		set_stage("travel")
 		g.spawn_in = 2.
@@ -153,6 +154,7 @@ func start(game, save := {}, carry := {}):
 
 func cleanup():
 	scenes.stop_music()
+	g.engraving.set_shader_parameter("encounter_detail",0.)
 	if gate_glow: gate_glow.queue_free()
 	if seal: seal.queue_free()
 	if original_weapon >= 0:
@@ -200,6 +202,10 @@ func set_stage(value: String, cinematic := false):
 	if cinematic:
 		g.reveal()
 		g.dash_left = 0.
+		if value == "counter" and g.swing > 0.:
+			g.cut_landed = true
+			g.hit_pause = 0.
+			return
 		g.swing = 0.
 		g.Cut.reset(g.hero)
 		g.pose(g.hero,0.,0.,0.,0.)
@@ -213,14 +219,18 @@ func tutorial() -> bool:
 func pass_through(at: Vector3):
 	if stage != "first": return
 	smoke = at
-	first.distortion = 1.
-	g.audio.play("hollow")
+	first.windup = false
+	first.cut_time = 0.
+	first.impact_pause = 0.
+	first.velocity = Vector3.ZERO
+	g.Cut.reset(first.body)
 	g.notice_time = 0.
 	set_stage("counter",true)
 
 func raise_barrier():
 	if stage != "lesson": return
 	shield_queued = false
+	barrier_offset = story.lini.position - g.hero.position
 	g.stored_shields -= 1
 	g.shield = 4
 	g.shield_left = 8.
@@ -238,11 +248,8 @@ func redirect(f):
 		f.delay = .28
 		g.Cut.reset(f.body)
 
-func impact(f, damage: float):
+func impact(damage: float):
 	total_damage += damage
-	f.fractures += 1
-	f.distortion = .25
-	g.effects.clash(f.body.position + Vector3.UP * f.body.scale.y * 1.45)
 
 func defeated():
 	if stage == "duel":
@@ -325,17 +332,13 @@ func tick(dt: float):
 		var cover: Vector3 = g.hero.position + story.forward*1.28 + story.right*1.13
 		story.walk_to(story.lini,cover,dt)
 		g.face(story.lini,-story.forward,dt)
-		if first.body.position.distance_to(g.hero.position) > 1.48:
-			g.footwork(first,g.hero.position-first.body.position,1.45,2.4,dt)
 		return
 	if stage == "lesson":
-		# Hold the strike in slow motion, but never wait indefinitely for input.
-		if elapsed >= LESSON_SECONDS:
-			raise_barrier()
-			return
-		g.Cut.enemy_pose(first,lerpf(-1.,-.09,smoothstep(0.,LESSON_SECONDS,elapsed)))
+		ally.hurt = maxf(0.,ally.hurt-dt)
 		return
+	var boosted := ally.strength > 0.
 	ally.tick(dt)
+	if enchanted and boosted != (ally.strength > 0.): g.skin.bless(1.,ally.strength > 0.)
 	if g.mode != "run": return
 	if stage == "defend":
 		tick_defence(dt)

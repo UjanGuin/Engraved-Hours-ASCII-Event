@@ -34,6 +34,20 @@ func practice():
 	if g.mode == "map": g.resume_run()
 
 func verify():
+	practice()
+	g.stored_shields = 1
+	var event := InputEventMouseButton.new()
+	event.pressed = true
+	event.position = g.sound_button.get_global_rect().get_center()
+	for button in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		event.button_index = button
+		g._input(event)
+	expect(g.swing == 0. and g.shield == 0,"Sound control does not attack or shield")
+	g.sound_button.pressed.emit()
+	expect(AudioServer.is_bus_mute(0),"Sound button mutes game audio")
+	g.sound_button.pressed.emit()
+	expect(not AudioServer.is_bus_mute(0),"Sound button restores game audio")
+	g.title_screen()
 	verify_play_counts()
 	verify_title_angles()
 	verify_armoury()
@@ -681,11 +695,16 @@ func verify_win_counter():
 	old.save(path)
 	g.load_stats(path)
 	expect(g.best == 144 and g.wins == 0, "Legacy saves retain the Practice best")
+	expect(not AudioServer.is_bus_mute(0),"Older profiles start with audio enabled")
+	g.set_muted(true)
 	g.wins = 3
 	g.save_stats(path)
+	g.set_muted(false)
 	g.wins = 0
 	g.best = 0
 	g.load_stats(path)
+	expect(AudioServer.is_bus_mute(0),"Mute survives profile reload")
+	g.set_muted(false)
 	old.load(path)
 	expect(g.wins == 3 and g.best == 144 and old.get_value("test", "other") == 1, "Win count and best score survive a reload")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

@@ -15,6 +15,8 @@ var tip := Vector3.ZERO
 var knife: Node3D
 var embracing := false
 var from_size := 0.
+var approach_start := Vector3.INF
+var sparks: MultiMeshInstance3D
 
 
 func setup(game, _level):
@@ -35,6 +37,7 @@ func stop_music():
 		music_player = null
 	if is_instance_valid(knife): knife.queue_free()
 	if is_instance_valid(drop): drop.queue_free()
+	if is_instance_valid(sparks): sparks.queue_free()
 
 func view(at: Vector3, size: float, direction := Vector3.ZERO):
 	var offset: Vector3 = g.PITCH.rotated(Vector3.UP,PI) if direction.is_zero_approx() else direction
@@ -141,6 +144,7 @@ func arrival(t: float, dt: float):
 			drop.queue_free()
 			drop = null
 		h.first = g.add_foe(0,mark)
+		h.first.delay = 1.72
 		g.audio.play("fire",.76)
 	if h.first != null:
 		h.first.rise(dt)
@@ -152,11 +156,14 @@ func arrival(t: float, dt: float):
 			g.audio.play("ready",.66)
 	var close := smoothstep(5.6,6.1,t) * (1.-smoothstep(6.84,8.22,t))
 	var face: Vector3 = mark + Vector3.UP*1.61 + approach*.18
-	var direction: Vector3 = s.forward.lerp(approach,close) + Vector3.UP * .39
+	var direction: Vector3 = s.forward.lerp(approach,close) + Vector3.UP * (.39 + .21*close)
 	view(centre.lerp(face,close),lerpf(g.zoom,1.1,close),direction)
-	# Keep the foreground weapon out of the eye close-up.
-	g.camera.near = .1 + 3. * close
-	g.engraving.set_shader_parameter("reunion",t < 6.84 or close > .2)
+	# Zoom by projection only. The near plane must never sweep through Lini.
+	g.camera.position = g.camera_at + direction.normalized()*11.
+	# Fade detail before Lini comes back into frame. Avoid switching the
+	# whole character from a filled silhouette to sparse ink in one frame.
+	g.engraving.set_shader_parameter("reunion",false)
+	g.engraving.set_shader_parameter("encounter_detail",1.-smoothstep(6.84,7.42,t))
 	var quake := smoothstep(3.35,3.85,t)*(1.-smoothstep(4.15,5.,t))
 	g.camera.h_offset = sin(t*57.)*.064*quake
 	g.camera.v_offset = sin(t*88.)*.075*quake
@@ -167,11 +174,50 @@ func arrival(t: float, dt: float):
 		hit = 0
 		controls("first")
 
+func guard_normal() -> Vector3:
+	return s.right*.8 - s.forward*.6
+
+func guard_target() -> Vector3:
+	var n := guard_normal()
+	var side := Vector3.UP.cross(n)
+	var lateral: float = (s.lini.position-g.hero.position).dot(side)
+	var panel: Vector3 = g.hero.position + side*lateral*.5 + n*g.FrostShield.LESSON_OFFSET
+	# Light soldier's tip at phase .33, relative to his feet.
+	return panel + (n*2.71 - side*.39)*h.first.body.scale.x
+
+func walk_guard(target: Vector3, dt: float):
+	var enemy = h.first
+	var delta: Vector3 = target - enemy.body.position
+	var distance := delta.length()
+	enemy.gait_phase += PI * distance / (.96 * enemy.body.scale.x)
+	enemy.body.position = target
+	var pace := minf(1.,distance/maxf(.00001,dt*2.7))
+	enemy.windup_step = sin(enemy.gait_phase) * pace * .82
+	g.pose(enemy.body,enemy.windup_step,0.,-.045*pace,0.)
+	return delta
+
+const LUNGE_PERIOD := 2.4
+const LAST_BLOCK := 5.42
+var unguarded_hits := 0
+
+func guard_stance(dt: float):
+	# Step within sword reach of Lini, cut, then recover to the guard mark.
+	var t: float = fmod(h.elapsed,LUNGE_PERIOD)
+	var mark := guard_target()
+	var target: Vector3 = s.lini.position
+	var reach := target + target.direction_to(mark)*1.48
+	var advance := smoothstep(.38,1.18,t)*(1.-smoothstep(1.55,2.38,t))
+	walk_guard(mark.lerp(reach,advance),dt)
+	g.face(h.first.body,target-h.first.body.position,dt)
+	g.Cut.enemy_pose(h.first,clampf((t-1.18)*2.85,-1.,1.))
+	if h.elapsed >= unguarded_hits*LUNGE_PERIOD + 1.30:
+		unguarded_hits += 1
+		h.ally.damage(h.first.attack_damage(),h.first.body.position)
+	s.lini.body.rotation.x = -.21*sin(h.ally.hurt*PI/.4)
+
 func counter(t: float, dt: float):
 	var enemy = h.first
-	enemy.distortion = maxf(0.,1.-t)
-	var torso: Node3D = enemy.body.get_node("Body")
-	torso.position.x = .105 * sin(t*70.) * enemy.distortion
+	if g.swing > 0.: g.advance_cut(dt)
 	if t < .7:
 		g.footwork(enemy,g.hero.position-enemy.body.position,1.3,5.,dt)
 	elif t < 1.55:
@@ -185,57 +231,116 @@ func counter(t: float, dt: float):
 	else:
 		g.Cut.reset(enemy.body)
 		g.pose(g.hero,0.,0.,0.,0.)
-		var approach: Vector3 = s.lini.position + s.right*1.17 - s.forward*.9
-		g.footwork(enemy,approach-enemy.body.position,.02,2.,dt)
-		if t > 3.: g.face(enemy.body,s.lini.position-enemy.body.position,dt)
+		# Walk to striking distance before prompting the player. The shield
+		# can then rise without repositioning the attacker.
+		if not approach_start.is_finite(): approach_start = enemy.body.position
+		var p := smoothstep(1.55,3.05,t)
+		var path: Vector3 = approach_start.lerp(guard_target(),p) - s.forward*sin(PI*p)*.82
+		var delta: Vector3 = walk_guard(path,dt)
+		if t < 2.84 and not delta.is_zero_approx(): g.face(enemy.body,delta.normalized(),dt)
+		else: g.face(enemy.body,-guard_normal(),dt)
 		if t >= h.COUNTER_END:
 			g.stored_shields = maxi(1,g.stored_shields)
 			hit = 0
 			controls("lesson")
 			if h.shield_queued: h.raise_barrier()
 
+func block_at(t: float, contact_time: float):
+	var phase := clampf(.33+(t-contact_time)*2.6,-1.,1.)
+	g.Cut.enemy_pose(h.first,phase)
+	if t >= contact_time:
+		g.Cut.enemy_pose(h.first,.33)
+		g.absorb_hit(g.sword_tip(h.first.weapon()))
+		hit += 1
+
 func barrier(t: float, dt: float):
 	var enemy = h.first
-	var panel: Vector3 = g.frost_shield.position.slide(Vector3.UP)
-	var normal: Vector3 = g.frost_shield.basis.z.normalized()
-	# At phase .33 the light soldier's tip reaches 2.71 units forward
-	# and .39 to his sword side. Centre that contact on the curved glass.
-	var side: Vector3 = g.frost_shield.basis.x.normalized()
-	var target: Vector3 = panel + (normal*2.71 - side*.39)*enemy.body.scale.x
-	if t < .6:
-		enemy.body.position = enemy.body.position.move_toward(target,dt*9.)
+	var normal := guard_normal()
+	# A late shield can interrupt a lunge. Step back before the first block.
+	var mark := guard_target()
+	if t < .8:
+		walk_guard(enemy.body.position.move_toward(mark,dt*4.),dt)
 		g.face(enemy.body,-normal,dt)
 		g.face(g.hero,normal,dt*.55)
-	elif t < 3.6:
-		g.face(enemy.body,-normal,1.)
-		var phase := fmod(t-.6,1.)
-		var contact_now := hit < 3 and t >= 1.02 + .33/2.6 + hit
-		g.Cut.enemy_pose(enemy,.33 if contact_now else clampf((phase-.42)*2.6,-1.,1.))
-		if contact_now:
-			g.absorb_hit(g.sword_tip(enemy.weapon()))
-			hit += 1
-	else:
-		g.Cut.reset(enemy.body)
-		# Present the grip to Lini from the same side, regardless of mouse aim.
+		s.lini.body.rotation.x = move_toward(s.lini.body.rotation.x,0.,dt)
+		return
+	g.face(enemy.body,-normal,1.)
+	block_at(t,1.38)
+	if hit == 1:
 		g.facing = (s.forward + s.right * .82).normalized()
-		g.face(g.hero,g.facing,dt*.28)
-		if t > 5.1:
-			hit = 0
-			h.set_stage("awaken",true)
-			if h.weapon == "Knife":
-				knife = g.knives.knife_model(g.pistol.arm)
-				knife.position = Vector3(0,-.5,0)
-				knife.rotation.x = 1.3
-				g.pistol.sword.hide()
-				g.pistol.held.hide()
+		h.set_stage("awaken",true)
+		if h.weapon == "Knife":
+			knife = g.knives.knife_model(g.pistol.arm)
+			knife.position = Vector3(0,-.5,0)
+			knife.rotation.x = 1.3
+			g.pistol.sword.hide()
+			g.pistol.held.hide()
+
+func casting_guard(t: float):
+	# Finish each swing before loading the next. The last block coincides
+	# with the final spark disappearing from the blade.
+	var previous := (hit-1)*LAST_BLOCK/3.
+	if t-previous < .26:
+		g.Cut.enemy_pose(h.first,minf(1.,.33+(t-previous)*2.6))
+	elif hit < 4:
+		block_at(t,hit*LAST_BLOCK/3.)
+	else:
+		g.Cut.reset(h.first.body)
+
+func enchantment(weapon: Node3D, t: float):
+	if t < 1.35: return
+	if t >= LAST_BLOCK:
+		if is_instance_valid(sparks):
+			sparks.queue_free()
+			sparks = null
+		return
+	if not is_instance_valid(sparks):
+		sparks = MultiMeshInstance3D.new()
+		var dust := MultiMesh.new()
+		dust.transform_format = MultiMesh.TRANSFORM_3D
+		dust.mesh = BoxMesh.new()
+		dust.instance_count = 56
+		sparks.multimesh = dust
+		var gold := StandardMaterial3D.new()
+		gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		gold.albedo_color = Color("#ffe09a")
+		sparks.material_override = gold
+		sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		weapon.add_child(sparks)
+	# Follow the animated palm and blade in weapon space. Stagger the
+	# motes along both edges and converge exactly at the point.
+	var palm := weapon.to_local(s.lini.hands[1].global_position)
+	var sword: bool = weapon == g.pistol.sword
+	var guard := Vector3.UP*.2 if sword else Vector3.ZERO
+	var strength := smoothstep(1.35,2.12,t)*(1.-smoothstep(4.65,5.42,t))
+	var front := smoothstep(2.1,4.5,t)
+	for i in 56:
+		var p := fposmod(i*.618 + t*(.54 + .08*(i%4)),1.)
+		var at: Vector3
+		if i < 14:
+			at = palm.lerp(guard,p) + Vector3.UP*sin(PI*p)*(.03+.012*(i%5))
+		else:
+			var u := p*front
+			var width := .134*minf(1.-.44*u,(1.-u)*2.86)
+			if g.armoury.equipped == g.Armoury.SUN: width *= 1.45
+			if g.armoury.equipped == g.Armoury.RIME: width *= .74
+			var side := (-1. if i%2 else 1.)*(width+.048*(1.-u))
+			if g.armoury.equipped == g.Armoury.JADE: side += .09*sin(PI*u)
+			at = Vector3(side,.2+1.63*u,.045*sin(i*8.)*(1.-u)) if sword else Vector3(side*.36,.055,-.36*u)
+		var size := maxf(.0001,strength*(.029+.012*(i%4))*sin(p*PI))
+		var shape := Basis(Vector3.FORWARD,.78).scaled(Vector3(size,size*1.45,size))
+		sparks.multimesh.set_instance_transform(i,Transform3D(shape,at))
 
 func awaken(t: float, dt: float):
+	casting_guard(t)
+	if t < 1.: g.face(g.hero,g.facing,dt*.55)
 	var hand: Node3D = g.pistol.arm
 	var present := smoothstep(0.,.72,t) * (1. - smoothstep(5.55,6.76,t))
 	hand.rotation.x = .82 * present
 	var weapon: Node3D = knife if is_instance_valid(knife) else (g.pistol.held if g.pistol.equipped else g.pistol.sword)
 	if weapon == g.pistol.sword:
-		var upright: Vector3 = Vector3.UP + s.forward*.7 - s.right*.16
+		g.skin.bless(smoothstep(2.1,4.5,t))
+		var upright: Vector3 = Vector3.UP + s.forward*.7 + s.right*.06
 		var local := (hand.global_basis.inverse() * upright).normalized()
 		var rest := Quaternion(Vector3.UP,g.Cut.REST_BLADE.normalized())
 		weapon.quaternion = rest.slerp(Quaternion(Vector3.UP,local),present)
@@ -243,45 +348,44 @@ func awaken(t: float, dt: float):
 	tip = weapon.to_global(Vector3.UP*1.83 if weapon == g.pistol.sword else Vector3.FORWARD*.36)
 	var point := contact.lerp(tip,.15)
 	if t < 5.5:
-		var approach: Vector3 = g.hero.position + s.right*1.42 + s.forward*.36
+		var approach: Vector3 = g.hero.position + s.right*1.29 + s.forward*.43
 		s.walk_to(s.lini,approach,dt)
 		g.face(s.lini,point.slide(Vector3.UP)-s.lini.position,dt)
 		h.ally.reach(point,dt)
 	else:
 		# Clear the player's silhouette as the flash fades and control returns.
-		var arc := lerpf(.25,2.50,(t-5.5)/1.3)
+		var turn := smoothstep(5.5,6.79,t)
+		var arc := lerpf(.32,2.50,turn)
 		var cover: Vector3 = s.right*cos(arc) + s.forward*sin(arc)
-		s.walk_to(s.lini,g.hero.position + cover*1.46,dt)
+		s.walk_to(s.lini,g.hero.position + cover*lerpf(1.36,1.46,turn),dt)
 		g.face(s.lini,h.first.body.position-s.lini.position,dt)
 		g.facing = g.hero.position.direction_to(h.first.body.position)
 		g.face(g.hero,g.facing,dt*.25)
 		h.ally.relax(dt)
-	var focus_amount := smoothstep(.28,2.25,t)*(1.-smoothstep(4.2,5.5,t))
+	enchantment(weapon,t)
+	var focus_amount := smoothstep(.28,2.25,t)*(1.-smoothstep(4.55,5.65,t))
 	var centre: Vector3 = g.hero.position + Vector3.UP*g.PLAYER_CENTER
 	view(centre.lerp(contact.lerp(tip,.45),focus_amount),lerpf(g.zoom,3.45,focus_amount))
-	g.engraving.set_shader_parameter("reunion",focus_amount > .2)
-	if t >= 2.1 and hit == 0:
-		hit = 1
-		g.audio.play("revival")
-	if t >= 4.5 and hit == 1:
-		hit = 2
-		g.audio.play("bell",1.6)
+	g.engraving.set_shader_parameter("encounter_detail",focus_amount)
+	if t >= 2.1 and t-dt < 2.1: g.audio.play("revival")
+	if t >= 4.5 and t-dt < 4.5: g.audio.play("bell",1.6)
 	if t >= 6.8:
 		if is_instance_valid(knife):
 			knife.queue_free()
 			knife = null
 		g.pistol.equip(g.pistol.equipped)
 		if g.pistol.equipped and g.pistol.ammo == 0: g.pistol.equip(false)
-		g.clear_shield()
 		g.Cut.reset(g.hero)
 		g.pose(g.hero,0.,0.,0.,0.)
 		h.enchanted = true
+		g.skin.bless(1.)
 		g.audio.play("parry",1.4)
 		g.rest = 0.
 		controls("duel")
 		s.start_lines(["Lini: Now!"])
 
 func escape(t: float, dt: float):
+	g.skin.bless(1.-smoothstep(6.,11.,t))
 	var gate: Vector3 = s.local(h.exit_at)
 	if not embracing:
 		embracing = true

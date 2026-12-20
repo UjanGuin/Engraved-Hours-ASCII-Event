@@ -56,10 +56,18 @@ func run(t, game):
 		var first = h.first
 		check(h.stage == "first" and first.eyes.visible and first.emerging == 0. and first.fissure == null,"red eyes and no lingering fissure before control")
 		runner.advance(1.7)
+		if sword == 0:
+			runner.advance(2.)
+			check(g.power < g.maximum and h.stage == "first","idle player takes real opening damage")
 		var original: float = first.power
+		var prior_drops: int = g.effects.drops.size()
 		g.strike()
 		runner.advance(.8)
-		check(h.stage == "counter" and first.power == original and first.recoil == Vector3.ZERO and g.effects.drops.is_empty(),"intangible first contact with sword %d" % sword)
+		check(h.stage == "counter" and first.power == original and first.recoil == Vector3.ZERO and g.effects.drops.size() <= prior_drops,"intangible first contact with sword %d" % sword)
+		check(g.swing > 0. and g.cut_landed and g.hit_pause == 0.,"hollow contact keeps the sword moving")
+		var swing_left: float = g.swing
+		h.scene_tick(.025)
+		check(g.swing < swing_left and g.swing > 0.,"follow through plays during counter")
 		if sword == 1:
 			scene(3.1)
 			runner.click(MOUSE_BUTTON_RIGHT)
@@ -78,29 +86,41 @@ func run(t, game):
 				runner.advance(3.)
 				check(g.mode == "pause" and g.shield == 0,"pause stops the countdown")
 				runner.press_key(KEY_ESCAPE)
-				runner.advance(2.1)
+				runner.advance(3.)
+				check(ally.hp < 80. and h.stage == "lesson" and g.shield == 0,"unprotected Lini takes repeated hits without automatic activation")
+				runner.click(MOUSE_BUTTON_RIGHT)
 			else:
 				runner.click(MOUSE_BUTTON_RIGHT)
 		check(h.stage == "barrier" and g.stored_shields == 0 and g.shield == 4,"shield activates once for sword %d" % sword)
+		var planted: Vector3 = h.scenes.guard_target()
+		var protected_hp: float = ally.hp
 		var panel = g.frost_shield
 		check(panel.visible and not g.guard_ring.visible and panel.scale.x > 1. and panel.scale.y == 1.,"wide rectangular barrier")
 		var edge: float = panel.PANEL_WIDTH * panel.scale.x * .5
 		check(is_zero_approx(panel.surface_depth(0.)) and panel.surface_depth(edge) < 0. and is_equal_approx(panel.surface_depth(-edge),panel.uprights[0].position.z),"curved glass meets both rails")
-		for i in 3:
-			for frame in 150:
+		for i in 4:
+			for frame in 260:
 				if h.scenes.hit > i: break
 				h.scene_tick(1./120.)
-			var tip: Vector3 = g.sword_tip(first.weapon())
-			var local: Vector3 = panel.to_local(tip)
-			check(absf(local.z-panel.surface_depth(local.x*panel.scale.x)) < .01 and absf(local.x) < panel.PANEL_WIDTH*.5 and absf(local.y) < panel.PANEL_HEIGHT*.5,"sword meets the panel at hit %d" % i)
-			check(not g.shield_fx.impacts.is_empty() and g.shield_fx.impacts.back().at.distance_to(tip) < .04,"ripple follows the tip")
-		scene(.5)
-		check(g.shield == 1 and ally.hp == 100. and g.power > 0.,"three harmless barrier hits")
-		scene(9.)
+			check(h.scenes.hit == i+1 and g.shield == 3-i and h.stage == "awaken","casting block %d" % i)
+			check(first.body.position.is_equal_approx(planted),"soldier planted throughout barrier")
+			if i < 3:
+				var tip: Vector3 = g.sword_tip(first.weapon())
+				var local: Vector3 = panel.to_local(tip)
+				check(absf(local.z-panel.surface_depth(local.x*panel.scale.x)) < .01 and absf(local.x) < panel.PANEL_WIDTH*.5 and absf(local.y) < panel.PANEL_HEIGHT*.5,"sword meets the panel at hit %d" % i)
+				check(g.shield_fx.impacts.is_empty(),"no ripple on an absorbed strike")
+			if i == 2:
+				check(h.scenes.sparks.get_parent() == g.pistol.sword,"enchantment attached to sword")
+				var contact: Vector3 = h.scenes.contact.lerp(h.scenes.tip,.15)
+				check(g.story.lini.hands[1].global_position.distance_to(contact) < .08,"palm meets sword without stretching")
+		check(not panel.visible and h.scenes.sparks == null and not g.shield_fx.impacts.is_empty(),"fourth blow shatters glass at the end of the spell")
+		check(ally.hp == protected_hp and g.power > 0.,"all four strikes blocked")
+		scene(2.)
+		check(h.scenes.sparks == null,"casting particles clear after enchantment")
 		check(h.stage == "duel" and h.enchanted and g.shield == 0 and g.armoury.equipped == sword,"enchanted sword %d" % sword)
 		check(g.story.lini.position.distance_to(g.hero.position) > 1.,"clear space for the duel")
 		g.hit_foe(first,15.,Vector3.ZERO)
-		check(first.fractures == 1 and h.total_damage == 15.,"divine strike")
+		check(h.total_damage == 15.,"divine strike")
 		g.hit_foe(first,100.,Vector3.ZERO)
 		scene(5.)
 		check(h.stage == "travel" and h.total_damage == original and g.kills == 1 and not g.checkpoint.intro,"duel leads to travel")
@@ -136,7 +156,9 @@ func run(t, game):
 			g.clean_foes()
 		verify_ally()
 		verify_gate()
+		verify_spacing(difficulty)
 	verify_blessings()
+	verify_kneeling()
 	verify_route()
 	verify_saves()
 	check(not g.play_counter.attempted,"test transitions have no network activity")
@@ -148,6 +170,31 @@ func run(t, game):
 	g.activate_shield()
 	check(g.frost_shield.visible and g.frost_shield.scale.is_equal_approx(Vector3.ONE) and g.frost_shield.arc_depth == 0.,"original flat panel after returning to practice")
 	g.title_screen()
+
+func verify_spacing(difficulty: int):
+	travel(difficulty)
+	var lini: Node3D = g.story.lini
+	var enemy = g.add_foe(F.LIGHT,g.hero.position-g.story.forward*1.45)
+	enemy.rise(2.)
+	var longest := 0.
+	var left_steps := false
+	for frame in 300:
+		var before := lini.position
+		ally.tick(1./120.)
+		longest = maxf(longest,before.distance_to(lini.position))
+		left_steps = left_steps or not ally.steps.is_empty()
+	check(lini.position.distance_to(g.hero.position) > 3. and lini.position.distance_to(enemy.body.position) > 4.,"Lini steps out of sword range")
+	check(longest < .03 and left_steps,"walks to cover without snapping")
+	g.stored_shields = 1
+	g.activate_shield()
+	for frame in 260: ally.tick(1./120.)
+	check(lini.position.distance_to(g.hero.position) < 2.6,"stays near a shared shield")
+	var ray: Vector3 = g.hero.position.direction_to(lini.position)
+	g.move_fighter(g.hero,ray*4.)
+	check((lini.position-g.hero.position).dot(ray) > .89,"cannot dash through Lini")
+	var toward := lini.position.direction_to(enemy.body.position)
+	g.move_fighter(lini,toward*8.)
+	check((enemy.body.position-lini.position).dot(toward) > .7,"Lini cannot walk through soldiers")
 
 func verify_ally():
 	var emerging = g.add_foe(F.LIGHT,g.hero.position+g.story.right*2.)
@@ -246,6 +293,26 @@ func verify_gate():
 	h.complete()
 	check(g.home_wins == wins+1 and g.wins == 1 and g.checkpoint.is_empty(),"separate victories and no stale save")
 	check(g.armoury.balance == purse+14+(500 if wins == 0 else 0),"500 bonus only once")
+
+func verify_kneeling():
+	for robe in [true,false]:
+		var actor := preload("res://arena/lini.gd").new(g.street,robe)
+		g.street.add_child(actor)
+		actor.animate_walk(.46,.5,.14)
+		var previous := actor.head.global_position
+		var jump := 0.
+		for frame in 100:
+			actor.kneeling_pose(true,frame/120.,1./120.)
+			jump = maxf(jump,actor.head.global_position.distance_to(previous))
+			previous = actor.head.global_position
+		check(jump < .04 and actor.body.scale.is_equal_approx(Vector3.ONE),"fall eases out of walking without flattening the body")
+		for knee in actor.knees:
+			check(absf(knee.global_position.y-.106) < .002 and knee.to_global(Vector3.DOWN*.58).z > 0.,"grounded knee with foot tucked behind")
+		for piece in actor.skirt.get_children():
+			check(is_equal_approx(piece.get_blend_shape_value(0),1.),"cloth folded at knees")
+		for frame in 75: actor.kneeling_pose(false,frame/120.,1./120.)
+		check(actor.body.transform.is_equal_approx(Transform3D.IDENTITY) and actor.knees[0].rotation.is_zero_approx() and actor.skirt.get_child(0).get_blend_shape_value(0) == 0.,"rescue restores the standing model")
+		actor.queue_free()
 
 func verify_blessings():
 	travel()

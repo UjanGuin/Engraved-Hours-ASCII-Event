@@ -100,6 +100,10 @@ func draw_glints():
 			if age < 0.0: continue
 			var fade := 1.0 - smoothstep(0.0, game.effects.GLINT_LIFETIME, age)
 			var strength := smoothstep(3.0, 23.0, sample.speed)
+			if game.home.active and blade == game.pistol.sword and near_lini(sample.at + camera_offset):
+				path.clear()
+				colors.clear()
+				continue
 			path.append(game.screen_pos(sample.at + camera_offset))
 			colors.append(Color(.55, .62, .65, .31 * fade * strength))
 		if samples.back().age <= lag + .00001:
@@ -117,6 +121,12 @@ func draw_glints():
 					draw_polyline(path,Color("#ffd16a44"),2.,true)
 					draw_set_transform(Vector2.ZERO)
 			draw_polyline_colors(path, colors, 1.0, true)
+
+func near_lini(world: Vector3) -> bool:
+	var feet: Vector3 = game.story.lini.get_global_transform_interpolated().origin
+	var view: Basis = game.camera.global_basis
+	var offset := world - feet
+	return absf(offset.dot(view.x)) < .52 and offset.dot(view.y) > -.18 and offset.dot(view.y) < 2.88
 
 func _draw():
 	if game == null: return
@@ -265,7 +275,7 @@ func _draw():
 		var looks_left: int = maxi(0, 2 - game.map_looks)
 		var map_text := "M  Map · %d look left" % looks_left if looks_left > 0 else "MAP USED"
 		var map_width := mono.get_string_size(map_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		words(Vector2(size.x - map_width - 36, size.y - 35), map_text, 16, MUTED if looks_left == 0 else GOLD)
+		words(Vector2(game.sound_button.position.x - map_width - 18, size.y - 35), map_text, 16, MUTED if looks_left == 0 else GOLD)
 	if game.story_run:
 		story_caption()
 		story_objective()

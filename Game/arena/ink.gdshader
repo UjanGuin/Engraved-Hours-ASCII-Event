@@ -4,6 +4,7 @@ uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
 uniform vec2 canvas_size = vec2(1440.,900.);
 uniform float cell = 9.;
 uniform bool reunion = false;
+uniform float encounter_detail = 0.;
 uniform float dawn;
 float lum(vec3 c){return dot(c,vec3(.31,.56,.13));}
 float glyph(float index, vec2 cell_uv, float level, float inset, vec2 lift){
@@ -54,8 +55,9 @@ void fragment(){
 		COLOR.rgb += dawn*(sunlight + mark*ink*.35);
 	}
 	// Keep small facial features legible between the letters during the reunion.
-	if (reunion) {
+	if (reunion || encounter_detail > 0.) {
 		vec3 detail = texture(TEXTURE, UV).rgb;
-		COLOR.rgb += detail * (.31 * smoothstep(.08, .38, lum(detail)));
+		float weight = reunion ? 1. : encounter_detail;
+		COLOR.rgb += detail * (.31 * weight * smoothstep(.08, .38, lum(detail)));
 	}
 }

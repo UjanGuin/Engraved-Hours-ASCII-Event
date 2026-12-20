@@ -25,12 +25,17 @@ func setup(sword: Node3D):
 		wisps.add_child(mesh)
 	wisps.hide()
 
+func bless(amount: float, strength := false):
+	glow.set_shader_parameter("blessing",amount)
+	glow.set_shader_parameter("charge",1. if strength else 0.)
+	blade.material_override = glow if amount > 0. or wisps.visible else steel
+
 func apply(inventory):
 	var id: int = inventory.equipped
 	wisps.visible = id != Armoury.STEEL
 	# Emberfall and Sunward use one ribbon aligned to the projected blade.
 	wisps.get_child(1).visible = id != Armoury.EMBER and id != Armoury.SUN
-	blade.material_override = glow if wisps.visible else steel
+	bless(0.)
 	for material in [glow,aura]:
 		material.set_shader_parameter("tint",Armoury.COLORS[id])
 		material.set_shader_parameter("style",id)

@@ -89,6 +89,7 @@ var coat_colors: Dictionary = {}
 var floor_mesh:= MeshInstance3D.new()
 var guard_ring: MeshInstance3D
 const STATS_FILE := "user://engraved-hours.cfg"
+var sound_button := Button.new()
 var best:= 0
 var wins := 0
 const ReturnJourney = preload("res://arena/return_journey.gd")
@@ -139,13 +140,50 @@ func _ready():
 	add_child(ui)
 	add_child(hud)
 	hud.game = self
+	setup_sound_button()
 	title_screen()
 	if in_test: call_deferred("run_tests", args)
+
+func setup_sound_button():
+	sound_button.name = "Sound"
+	sound_button.focus_mode = Control.FOCUS_NONE
+	sound_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["normal","hover","pressed"]:
+		var style := ui.slab(Color("#101719ed"),ui.LINE if state == "normal" else ui.GOLD,1)
+		style.set_corner_radius_all(22)
+		sound_button.add_theme_stylebox_override(state,style)
+	ui.anchored(sound_button,self,1.,1.,1.,1.,-68,-62,-24,-18)
+	sound_button.draw.connect(draw_speaker)
+	sound_button.pressed.connect(func():
+		set_muted(not AudioServer.is_bus_mute(0))
+		save_stats()
+	)
+	set_muted(AudioServer.is_bus_mute(0))
+
+func set_muted(muted: bool):
+	# The game's master bus includes sound effects and ongoing cinematic music.
+	AudioServer.set_bus_mute(0,muted)
+	sound_button.tooltip_text = "Unmute sound" if muted else "Mute sound"
+	sound_button.queue_redraw()
+
+func draw_speaker():
+	var b := sound_button
+	var muted := AudioServer.is_bus_mute(0)
+	var ink := ui.MUTE if muted else ui.GOLD
+	b.draw_colored_polygon(PackedVector2Array([Vector2(11,19),Vector2(15,19),Vector2(21,14),
+		Vector2(21,30),Vector2(15,25),Vector2(11,25)]),ink)
+	if muted:
+		b.draw_line(Vector2(25,19),Vector2(32,26),ui.PALE,2.,true)
+		b.draw_line(Vector2(25,26),Vector2(32,19),ui.PALE,2.,true)
+	else:
+		for r in [6.,11.]:
+			b.draw_arc(Vector2(21,22),r,-.77,.77,16,ink,2.,true)
 
 func load_stats(path := STATS_FILE):
 	var cfg := ConfigFile.new()
 	var status := cfg.load(path)
 	if status != OK and status != ERR_FILE_NOT_FOUND: return
+	set_muted(cfg.get_value("audio","muted",false) == true)
 	best = cfg.get_value("run", "best", 0)
 	wins = cfg.get_value("run", "wins", 0)
 	home_wins = cfg.get_value("run","home_wins",0)
@@ -161,6 +199,7 @@ func save_stats(path := STATS_FILE) -> bool:
 	if status != OK and status != ERR_FILE_NOT_FOUND:
 		push_warning("Could not read existing player stats.")
 		return false
+	cfg.set_value("audio","muted",AudioServer.is_bus_mute(0))
 	cfg.set_value("run", "best", best)
 	cfg.set_value("run", "wins", wins)
 	cfg.set_value("run","home_wins",home_wins)
@@ -324,7 +363,7 @@ func title_screen():
 	quit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	quit.custom_minimum_size.x = 90
 	shape_mode_button(quit, 15, 15)
-	var victories := ui.text("Wins: %d    Level II: %d" % [wins,home_wins], 18, ui.GOLD, ui.mono)
+	var victories := ui.text("Level I: %d    Level II: %d" % [wins,home_wins], 18, ui.GOLD, ui.mono)
 	victories.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	footer.add_child(victories)
 	camera_view(1.0, true)
@@ -720,14 +759,16 @@ func move_fighter(actor: Node3D, motion: Vector3):
 		if length_sq < 1e-12: return
 		var first:= 1.0
 		var normal:= Vector3.ZERO
-		for i in range(-1, foes.size()):
-			if i >= 0 and (foes[i].emerging > .56 or home.intangible()): continue
-			var other: Node3D = hero if i < 0 else foes[i].body
+		for i in range(-2 if home.active else -1, foes.size()):
+			if i >= 0 and foes[i].emerging > .56: continue
+			var other: Node3D = story.lini if i == -2 else (hero if i == -1 else foes[i].body)
 			if other == actor: continue
 			var offset:= actor.position - other.position
 			var approach:= offset.dot(motion)
 			if approach >= 0.0: continue
 			var radius:= BODY_RADIUS * (actor.scale.x + other.scale.x)
+			if home.active and (actor == story.lini or other == story.lini):
+				radius = .42 + BODY_RADIUS * (other.scale.x if actor == story.lini else actor.scale.x)
 			var gap:= offset.length_squared() - radius * radius
 			var discriminant:= approach * approach - length_sq * gap
 			if discriminant <= 0.0: continue
@@ -736,7 +777,9 @@ func move_fighter(actor: Node3D, motion: Vector3):
 				first = contact
 				normal = (offset + motion * first).normalized()
 		var next := actor.position + motion * first
-		if story_run: next = story.limit_motion(actor.position, next, BODY_RADIUS * actor.scale.x + .44)
+		if story_run:
+			var clearance := .48 if home.active and actor == story.lini else BODY_RADIUS * actor.scale.x + .44
+			next = story.limit_motion(actor.position, next, clearance)
 		if home.active and actor == hero: next = home.limit_step(next)
 		actor.position = next
 		if first == 1.0: return
@@ -820,7 +863,9 @@ func advance_cut(dt:float):
 			effects.streak(blade, previous_tip, current_tip, step, remaining - step)
 		if not cut_landed and phase >= .10 and phase <= Cut.CUT_END and try_clash(): return
 		if not cut_landed and phase>=Cut.CUT_START and phase<=Cut.CUT_END:
-			cut_landed=blade_contact(phase)
+			var landed := blade_contact(phase)
+			if home.stage == "counter": return
+			cut_landed = landed
 			if cut_landed:
 				hit_pause=.033
 				return
@@ -949,7 +994,7 @@ func hit_foe(f, damage: float, knockback: Vector3) -> bool:
 	f.set_cloak(0.)
 	f.flank_left = 0.
 	f.dash_prep = 0.
-	if home.active: home.impact(f, minf(f.power,damage))
+	if home.active: home.impact(minf(f.power,damage))
 	f.power -= damage
 	f.hurt = 0.2
 	f.quiet = 3.0
@@ -1058,8 +1103,8 @@ func update_shield_view():
 		if home.intangible():
 			# Keep the lesson shield between the pair and the soldier even
 			# when the cursor moves or the hero turns to present his sword.
-			direction = story.right*.8 - story.forward*.6
-			partner = story.lini.position
+			direction = home.scenes.guard_normal()
+			partner = hero.position + home.barrier_offset
 		elif not hard_mode:
 			var threat = nearest_foe()
 			if threat: direction = hero.position.direction_to(threat.body.position)
@@ -1100,7 +1145,7 @@ func lose_power(value: float, from_king: bool):
 		if home.ally.invulnerable > 0. or home.ally.protection > 0.: return
 		home.ally.rescue = 0.
 		if value >= power:
-			if home.tutorial():
+			if home.tutorial() and home.stage != "first":
 				power = 1.
 				return
 			if home.ally.last_prayer(): return
@@ -1254,7 +1299,6 @@ func react_to_impact(f, dt: float):
 func enemy_turn(f, dt: float):
 	if home.active:
 		f.redirect = maxf(0.,f.redirect - dt)
-		f.distortion = maxf(0.,f.distortion - dt)
 		if f.emerging > 0.:
 			# Dashing onto the warning moves the crack to clear ground and
 			# restarts the warning. Once above ground the body blocks movement.
@@ -1263,8 +1307,10 @@ func enemy_turn(f, dt: float):
 				return
 			f.rise(dt)
 			return
-		if home.intangible(): return
-		home.choose_target(f)
+		if home.stage == "first":
+			f.targeting_lini = false
+		elif home.intangible(): return
+		else: home.choose_target(f)
 	f.chilled = maxf(0., f.chilled-dt)
 	if f.role == "king":
 		king_turn(f, dt)
@@ -1300,6 +1346,7 @@ func enemy_turn(f, dt: float):
 		and victim.distance_to(f.body.position) < 1.85 and encounters.available_attack(self, f))
 	var pace: float = 1.1 if hidden_now and not f.targeting_lini else Fighter.PACE[f.kind]
 	var gap := 1.35
+	if home.stage == "first": pace = 2.4
 	if f.fast() and not hidden_now: gap = .1 if f.flank_left > 0. else 1.1
 	if ready and f.fast():
 		delta = victim - f.body.position
@@ -1368,7 +1415,7 @@ func update_shops():
 			cells[index] = cell
 			var pickup:= shops[index]
 			pickup.position = shield_world(cell) - story.origin()
-			pickup.rotation.y = PI + 0.45
+			pickup.rotation.y = (0. if home.active else PI) + .45
 			pickup.visible = shield_available(cell)
 			index += 1
 
@@ -1457,7 +1504,7 @@ func tick_run(dir: Vector3, dt: float):
 	if home.active:
 		home.tick(dt)
 		if mode != "run": return
-		if home.stage == "lesson": dt *= .12
+		if home.stage == "lesson": dir *= .12
 	shield_fx.tick(dt)
 	if shield > 0:
 		shield_left -= dt
@@ -1512,8 +1559,8 @@ func tick_run(dir: Vector3, dt: float):
 	var brush := bushes.brush_at(hero.position, timer)
 	coat.update_motion(speed, timer, dt, brush)
 	if home.stage == "lesson":
-		story.walk_to(story.lini,hero.position + story.forward*1.28 + story.right*1.13,dt*2.)
-		face(home.first.body,story.lini.position-home.first.body.position,dt)
+		story.walk_to(story.lini,hero.position + story.forward*1.28 + story.right*1.13,dt)
+		home.scenes.guard_stance(dt)
 		return
 	pistol.tick(dt)
 	if mode != "run": return
@@ -1576,6 +1623,8 @@ func show_map():
 
 func _input(event):
 	if not is_node_ready() or mode == "reviving": return
+	# Let the button receive the click without also attacking or raising a shield.
+	if event is InputEventMouseButton and sound_button.get_global_rect().has_point(event.position): return
 	if home.stage in ["counter","lesson"] and mode in ["home_scene","run"]:
 		var shield_press: bool = (
 			(event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)

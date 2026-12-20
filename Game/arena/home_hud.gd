@@ -87,14 +87,16 @@ func world(hud,g):
 		edge_pointer(hud,lini,RED if l.down() else GOLD,"LINI")
 	for step in l.steps:
 		var foot: Vector2 = g.screen_pos(step.at)
-		hud.draw_char(hud.mono,foot,"/" if step.side > 0 else "\\",14,Color(GOLD,.32*step.life))
+		var toe: Vector2 = g.screen_pos(step.at + step.direction*.14)
+		var fade := smoothstep(0.,1.55,step.life)
+		for i in 3:
+			var at := foot.lerp(toe,i*.5)
+			hud.draw_circle(at,(1.15+i*.24),Color(GOLD,.53*fade),true,-1.,true)
 	if h.enchanted and g.hero.visible:
 		var amount := 1.-smoothstep(6.,11.,t) if h.stage == "escape" else 1.
 		if g.pistol.equipped:
 			weapon(hud,g,g.pistol.held.global_position,g.pistol.held.to_global(Vector3.FORWARD*.38),amount)
-		else:
-			var blade: Transform3D = g.pistol.sword.get_global_transform_interpolated()
-			weapon(hud,g,blade*(Vector3.UP*.2),blade*(Vector3.UP*1.83),amount)
+
 		for shot in g.knives.airborne: cloud(hud,g.screen_pos(shot.view.position),t*2.,13.,GOLD,8)
 		for shot in g.pistol.rounds: cloud(hud,g.screen_pos(shot.view.position),t*2.,11.,GOLD,6)
 	for f in g.foes:
@@ -104,21 +106,8 @@ func world(hud,g):
 			continue
 		if f.cloak > .6 or not Rect2(Vector2.ZERO,hud.size).grow(240.).has_point(ground): continue
 		var torso: Vector2 = g.screen_pos(f.body.position+Vector3.UP*1.4*f.body.scale.y)
-		if f.eyes.visible and -f.body.basis.z.normalized().dot(g.camera.global_basis.z) > .28:
-			for eye in f.eyes.get_children():
-				var p: Vector2 = g.screen_pos(eye.global_position)
-				hud.draw_circle(p,7.,Color("#f20e263c"))
-				hud.draw_line(p-Vector2(3,0),p+Vector2(3,0),RED,2.)
+		# Eyes are depth-tested meshes on the head, never HUD overlays.
 		cloud(hud,torso,g.timer*.7,47.,Color("#231c24ac"),12,45.)
-		if f.distortion > 0.:
-			for i in 12:
-				var a: Vector2 = torso + Vector2(-32.+sin(t*43.+i)*10.,i*8.-53.)
-				hud.draw_line(a,a+Vector2(61.,0.),Color(.1,.05,.07,f.distortion),3.)
-		for i in mini(6,f.fractures):
-			var ray := Vector2.from_angle(i*2.4+.35)
-			hud.draw_polyline(PackedVector2Array([torso,torso+ray*12.+ray.orthogonal()*5.,torso+ray*35.]),Color("#ffcf79bb"),1.3,true)
-		if f.targeting_lini and f.windup:
-			hud.draw_dashed_line(torso,lini,Color("#eb555e9b"),1.4,6.)
 	if l.recovery > 0.:
 		for i in 23:
 			var p := fposmod(g.timer*1.5+i*.618,1.)
@@ -153,21 +142,10 @@ func scene(hud,g):
 		"counter":
 			if t < 1.45: cloud(hud,g.screen_pos(h.smoke),t,68.,Color("#241924"),85,80.)
 			if t > .55: caption(hud,"My sword went right through him…")
-		"barrier":
-			if t > 3.: caption(hud,"Lini: Let me try something.",GOLD)
 		"awaken":
-			var point: Vector2 = g.screen_pos(g.story.lini.arms[1].to_global(Vector3.DOWN*.81))
-			cloud(hud,point,-t*.7,82.,GOLD,52)
-			if t > 2.:
-				weapon(hud,g,h.scenes.contact,h.scenes.contact.lerp(h.scenes.tip,smoothstep(3.,4.5,t)),1.)
-			if t >= 4.5 and t < 5.5:
-				ring(hud,g,g.hero.position,(t-4.5)*5.,Color(GOLD,5.5-t),4.)
-			if t > 5.5: hud.draw_rect(area,Color(GOLD,.6*sin((t-5.5)*PI/1.3)))
+			if t < 1.65: caption(hud,"Lini: Let me try something.",GOLD)
 		"title":
 			if t < 1.: return
-			for i in 8:
-				var centre: Vector2 = hud.size * Vector2(.12+.107*i,.26+sin(i*12.)*.09)
-				for sign_x in [-1,1]: hud.draw_circle(centre+Vector2(6.*sign_x,0.),2.,Color(RED,smoothstep(1.,1.6,t)))
 			var a := smoothstep(1.5,2.4,t)*(1.-smoothstep(4.,4.8,t))
 			hud.draw_rect(area,Color(0.,0.,0.,a*.72))
 			banner(hud,"LEVEL II","The Long Way Home",a)
@@ -210,9 +188,7 @@ func status(hud,g):
 		else: caption(hud,"Hold E for 2s  ·  %ds left" % ceili(l.fallen),GOLD)
 		hud.bar(Vector2(x-130,hud.size.y*.91),260,l.rescue/2.,MINT)
 	elif h.stage == "lesson":
-		var left: float = h.LESSON_SECONDS - h.elapsed
-		caption(hud,"Shield Lini  ·  Right-click or Enter  ·  Auto in %ds" % ceili(left),GOLD)
-		hud.bar(Vector2(x-130,hud.size.y*.86+28.),260,left/h.LESSON_SECONDS,GOLD)
+		caption(hud,"Shield Lini  ·  Right-click or Enter",RED if l.hurt > 0. else GOLD)
 	elif h.stage == "first": caption(hud,"Attack the red-eyed soldier")
 	elif g.hero.position.distance_to(g.story.lini.position) > 8.: caption(hud,"Stay close to Lini.",RED)
 	elif h.stage == "defend" and h.defence >= h.hold_time and g.foes.is_empty(): caption(hud,"Reach the exit together.",GOLD)
