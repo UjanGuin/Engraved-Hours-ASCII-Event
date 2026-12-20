@@ -188,7 +188,7 @@ func load_stats(path := STATS_FILE):
 	wins = cfg.get_value("run", "wins", 0)
 	home_wins = cfg.get_value("run","home_wins",0)
 	var saved = cfg.get_value("run","home",{})
-	checkpoint = saved if ReturnJourney.valid_save(saved) and not saved.intro else {}
+	checkpoint = saved if ReturnJourney.valid_save(saved) else {}
 	armoury.read_config(cfg)
 	if not cfg.has_section_key("armoury","coins"): save_stats(path)
 
@@ -1444,6 +1444,16 @@ func check_shields():
 func finish_run(won := false):
 	if mode == "over": return
 	if home.active and not won:
+		# Ending a run is final. Closing the app mid-run still keeps the
+		# bought flag, and automatic revival never goes through this path.
+		if not checkpoint.is_empty():
+			var previous := checkpoint
+			checkpoint = {}
+			if not save_stats():
+				checkpoint = previous
+				mode = "pause"
+				ui.page("LEVEL II", "Could not end run", "Your checkpoint is still saved.", [["Retry", finish_run, true]])
+				return
 		title_screen()
 		return
 	story.draining = false

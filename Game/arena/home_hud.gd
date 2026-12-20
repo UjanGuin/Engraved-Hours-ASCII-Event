@@ -128,7 +128,10 @@ func status(hud,g):
 		line(hud,"LINI HAS FALLEN",hud.size.y*.74,29,RED,true)
 		if g.hero.position.distance_to(g.story.lini.position) > 1.5:
 			caption(hud,"Reach Lini  ·  %ds left" % ceili(l.fallen),RED)
-		else: caption(hud,"Hold E for 2s  ·  %ds left" % ceili(l.fallen),GOLD)
+		else:
+			var cost := ceili(l.rescue_cost())
+			var price := "  ·  %d HP" % cost if cost > 0 else ""
+			caption(hud,"Hold E for 2s%s  ·  %ds left" % [price,ceili(l.fallen)],GOLD)
 		hud.bar(Vector2(x-130,hud.size.y*.91),260,l.rescue/2.,MINT)
 	elif h.stage in ["counter","lesson"]:
 		var pulse := .5+.5*cos(h.elapsed*5.2)

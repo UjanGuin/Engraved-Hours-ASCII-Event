@@ -15,7 +15,9 @@ var tip := Vector3.ZERO
 var knife: Node3D
 var embracing := false
 var from_size := 0.
-var approach_start := Vector3.INF
+var block_direction := Vector3.ZERO
+var block_start := Vector3.ZERO
+var flank_at := Vector3.INF
 var sparks: MultiMeshInstance3D
 
 
@@ -174,45 +176,62 @@ func arrival(t: float, dt: float):
 		hit = 0
 		controls("first")
 
+func prepare_block():
+	# Freeze the shield facing when it rises, even as Lini turns to cast.
+	block_start = h.first.body.position
+	var middle: Vector3 = (g.hero.position+s.lini.position)*.5
+	block_direction = middle.direction_to(block_start).slide(Vector3.UP).normalized()
+	h.first.velocity = Vector3.ZERO
+	g.Cut.reset(h.first.body)
+
 func guard_normal() -> Vector3:
+	if not block_direction.is_zero_approx(): return block_direction
 	return s.right*.8 - s.forward*.6
 
 func guard_target() -> Vector3:
 	var n := guard_normal()
 	var side := Vector3.UP.cross(n)
-	var lateral: float = (s.lini.position-g.hero.position).dot(side)
+	var lateral := clampf(h.barrier_offset.dot(side),-g.FrostShield.PARTNER_REACH,g.FrostShield.PARTNER_REACH)
 	var panel: Vector3 = g.hero.position + side*lateral*.5 + n*g.FrostShield.LESSON_OFFSET
 	# Light soldier's tip at phase .33, relative to his feet.
 	return panel + (n*2.71 - side*.39)*h.first.body.scale.x
 
-func walk_guard(target: Vector3, dt: float):
-	var enemy = h.first
-	var delta: Vector3 = target - enemy.body.position
-	var distance := delta.length()
-	enemy.gait_phase += PI * distance / (.96 * enemy.body.scale.x)
-	enemy.body.position = target
-	var pace := minf(1.,distance/maxf(.00001,dt*2.7))
-	enemy.windup_step = sin(enemy.gait_phase) * pace * .82
-	g.pose(enemy.body,enemy.windup_step,0.,-.045*pace,0.)
-	return delta
-
 const LUNGE_PERIOD := 2.4
 const LAST_BLOCK := 5.42
+const STRIKE_GAP := 1.65
 var unguarded_hits := 0
 
+func approach_lini(dt: float):
+	var enemy = h.first
+	var delta: Vector3 = s.lini.position-enemy.body.position
+	# Close from the current side. A moving player cannot drag the
+	# soldier backwards by moving a scripted mark behind him.
+	if delta.length() <= STRIKE_GAP:
+		enemy.velocity = Vector3.ZERO
+	var steer := delta
+	if delta.length() > STRIKE_GAP:
+		var route := delta.normalized()
+		var offset: Vector3 = g.hero.position-enemy.body.position
+		var ahead := offset.dot(route)
+		var across := route.cross(Vector3.UP)
+		var side := offset.dot(across)
+		if ahead > 0. and ahead < delta.length() and absf(side) < 1.15:
+			steer += across * (-1. if side > 0. else 1.) * (1.25-absf(side))*delta.length()
+	g.footwork(enemy,steer,STRIKE_GAP,5.,dt)
+
 func guard_stance(dt: float):
-	# Step within sword reach of Lini, cut, then recover to the guard mark.
 	var t: float = fmod(h.elapsed,LUNGE_PERIOD)
-	var mark := guard_target()
-	var target: Vector3 = s.lini.position
-	var reach := target + target.direction_to(mark)*1.48
-	var advance := smoothstep(.38,1.18,t)*(1.-smoothstep(1.55,2.38,t))
-	walk_guard(mark.lerp(reach,advance),dt)
-	g.face(h.first.body,target-h.first.body.position,dt)
-	g.Cut.enemy_pose(h.first,clampf((t-1.18)*2.85,-1.,1.))
+	var enemy = h.first
+	approach_lini(dt)
+	var delta: Vector3 = s.lini.position-enemy.body.position
+	var in_reach: bool = delta.length() <= 2.25 and -enemy.body.basis.z.normalized().dot(delta.normalized()) > .8
+	if in_reach:
+		g.Cut.enemy_pose(enemy,clampf((t-1.18)*2.85,-1.,1.))
+	else:
+		g.Cut.reset(enemy.body)
 	if h.elapsed >= unguarded_hits*LUNGE_PERIOD + 1.30:
 		unguarded_hits += 1
-		h.ally.damage(h.first.attack_damage(),h.first.body.position)
+		if in_reach: h.ally.damage(enemy.attack_damage(),enemy.body.position)
 	s.lini.body.rotation.x = -.21*sin(h.ally.hurt*PI/.4)
 
 func counter(t: float, dt: float):
@@ -228,14 +247,14 @@ func counter(t: float, dt: float):
 			g.audio.play("hurt")
 	else:
 		g.Cut.reset(enemy.body)
-		# Walk to striking distance before prompting the player. The shield
-		# can then rise without repositioning the attacker.
-		if not approach_start.is_finite(): approach_start = enemy.body.position
-		var p := smoothstep(1.55,3.05,t)
-		var path: Vector3 = approach_start.lerp(guard_target(),p) - s.forward*sin(PI*p)*.82
-		var delta: Vector3 = walk_guard(path,dt)
-		if t < 2.84 and not delta.is_zero_approx(): g.face(enemy.body,delta.normalized(),dt)
-		else: g.face(enemy.body,-guard_normal(),dt)
+		# Pick the open side once. Keeping this point fixed lets the
+		# player advance without continuously pushing the mark away.
+		if not flank_at.is_finite():
+			flank_at = s.lini.position + s.right*1.53 - s.forward*.65
+		if t < 3.05 and s.lini.position.distance_to(flank_at) < 2.25:
+			g.footwork(enemy,flank_at-enemy.body.position,.12,4.8,dt)
+		else:
+			approach_lini(dt)
 		if t >= h.COUNTER_END:
 			g.stored_shields = maxi(1,g.stored_shields)
 			hit = 0
@@ -253,10 +272,10 @@ func block_at(t: float, contact_time: float):
 func barrier(t: float, dt: float):
 	var enemy = h.first
 	var normal := guard_normal()
-	# A late shield can interrupt a lunge. Step back before the first block.
-	var mark := guard_target()
+	# The panel pushes the soldier clear once. His feet stay planted
+	# through all four blocks instead of retreating after each swing.
 	if t < .8:
-		walk_guard(enemy.body.position.move_toward(mark,dt*4.),dt)
+		enemy.body.position = block_start.lerp(guard_target(),smoothstep(0.,.6,t))
 		g.face(enemy.body,-normal,dt)
 		g.face(g.hero,normal,dt*.55)
 		s.lini.body.rotation.x = move_toward(s.lini.body.rotation.x,0.,dt)

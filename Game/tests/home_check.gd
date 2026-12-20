@@ -23,7 +23,6 @@ func travel(difficulty := 0):
 	h.enchanted = true
 	h.set_stage("travel")
 	g.spawn_in = 9999.
-	h.snapshot()
 
 func run(t, game):
 	g = game
@@ -87,6 +86,13 @@ func run(t, game):
 			runner.advance(3.6)
 			check(h.stage == "lesson" and g.stored_shields == 1,"free tutorial shield")
 			if sword == 2:
+				var guard_at: Vector3 = first.body.position
+				check((guard_at-g.story.lini.position).dot(g.story.right) > 1.05,"soldier is visible beside Lini")
+				var drift := 0.
+				for frame in 576:
+					runner.advance(1./120.)
+					drift = maxf(drift,first.body.position.distance_to(guard_at))
+				check(drift < .06 and ally.hp < 80.,"guard holds ground over repeated attacks")
 				runner.press_key(KEY_ENTER)
 			elif sword == 3:
 				var before: Vector3 = g.hero.position
@@ -223,6 +229,8 @@ func verify_spacing(difficulty: int):
 	check((enemy.body.position-lini.position).dot(toward) > .7,"Lini cannot walk through soldiers")
 
 func verify_ally():
+	h.checkpoint_index = 1
+	h.snapshot()
 	var emerging = g.add_foe(F.LIGHT,g.hero.position+g.story.right*2.)
 	emerging.rise(.7)
 	emerging.body.position = g.hero.position
@@ -262,14 +270,24 @@ func verify_ally():
 	check(absf(ally.hp-92.) < .04,"two hp per second")
 	ally.damage(150.,front)
 	g.hero.position = g.story.lini.position + g.story.right
+	var before_rescue: float = g.power
 	ally.help(1.4,true)
+	check(g.power == before_rescue,"no cost for partial rescue")
 	g.receive_damage(2.)
 	check(ally.down() and ally.rescue == 0. and not ally.last_prayer(),"unshielded damage interrupts rescue")
+	before_rescue = g.power
 	ally.help(2.,true)
+	ally.help(2.,true)
+	check(g.power == before_rescue-5. and g.rest >= 3.,"rescue costs 5 HP exactly once")
 	var hp: float = g.power
 	ally.damage(100.,front)
 	g.receive_damage(100.)
 	check(ally.hp == 40. and ally.rescues == 1 and ally.protection == 2. and hp == g.power,"rescue protects both")
+	ally.protection = 0.
+	ally.damage(150.,front)
+	g.power = 3.
+	ally.help(2.,true)
+	check(g.power == 1. and ally.hp == 40. and h.stage == "travel","a rescue cannot kill the player")
 	ally.protection = 0.
 	ally.damage(150.,front)
 	ally.help(10.01,false)
@@ -425,6 +443,11 @@ func verify_route():
 	check(h.stage == "defend" and absf(elapsed-540.) < 1.,"nine-minute ideal trip, took %.2fs" % elapsed)
 	check(stopped == Home.CHECKPOINTS,"all checkpoint crossings " + str(stopped))
 
+func has_continue_button() -> bool:
+	for button in g.ui.layer.find_children("*","Button",true,false):
+		if button.text == "Continue Level II": return true
+	return false
+
 func verify_saves():
 	g.checkpoint = {}
 	g.begin_home(true,true)
@@ -433,7 +456,7 @@ func verify_saves():
 	check(not h.has_checkpoint and g.checkpoint.is_empty(),"no free starting checkpoint")
 	h.fail()
 	scene(2.4)
-	check(g.mode == "title","no checkpoint ends the run")
+	check(g.mode == "title" and not has_continue_button(),"no checkpoint ends the run")
 	g.begin_home(true,true)
 	h.scenes.stop_music()
 	h.set_stage("travel")
@@ -461,6 +484,7 @@ func verify_saves():
 	g.stored_shields = 3
 	ally.prayer = false
 	ally.cooldowns[0] = 19.
+	h.checkpoint_index = 1
 	h.snapshot()
 	var file := "user://test-home-%d.cfg" % OS.get_process_id()
 	check(g.save_stats(file),"write test profile")
@@ -471,6 +495,8 @@ func verify_saves():
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 	check(Home.valid_save(g.checkpoint) and g.wins == 1,"load persisted checkpoint")
 	if g.checkpoint.is_empty(): return
+	g.title_screen()
+	check(has_continue_button(),"unfinished run can be continued after reload")
 	g.continue_home()
 	check(g.power == g.maximum and ally.hp == 100. and g.foes.is_empty() and h.enchanted and g.hard_mode,"healthy return with no attacks")
 	check(g.coins == 81 and g.pistol.ammo == 9 and g.knives.count == 2 and g.stored_shields == 3,"restore inventory")
@@ -478,3 +504,14 @@ func verify_saves():
 	var invalid: Dictionary = g.checkpoint.duplicate(true)
 	invalid.cooldowns = [NAN]
 	check(not Home.valid_save(invalid) and not Home.valid_save({}),"ignore corrupt records")
+	invalid = g.checkpoint.duplicate(true)
+	invalid.step = 0
+	check(not Home.valid_save(invalid),"ignore legacy automatic opening saves")
+	runner.press_key(KEY_ESCAPE)
+	g.finish_run()
+	check(g.mode == "title" and g.checkpoint.is_empty() and not has_continue_button(),"End run retires the bought checkpoint")
+	check(g.save_stats(file),"persist ended run")
+	g.load_stats(file)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	g.title_screen()
+	check(g.checkpoint.is_empty() and not has_continue_button(),"ended checkpoint stays gone after reload")

@@ -56,7 +56,7 @@ static func valid_save(data) -> bool:
 	if typeof(data.get("cooldowns")) != TYPE_ARRAY or data.cooldowns.size() != 4: return false
 	for value in data.cooldowns:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value) or value < 0: return false
-	return data.step <= CHECKPOINTS.size() and data.sword < 6 and data.outfit < 4 and data.power >= 100. and data.power <= 200. and data.position.length() < 1000000.
+	return not data.intro and data.step > 0 and data.step <= CHECKPOINTS.size() and data.sword < 6 and data.outfit < 4 and data.power >= 100. and data.power <= 200. and data.position.length() < 1000000.
 
 func transition(game):
 	g = game
@@ -233,6 +233,7 @@ func raise_barrier():
 	if g.pistol.equipped: weapon = "Pistol"
 	elif weapon != "Knife" or g.swing > 0.: weapon = "Sword"
 	barrier_offset = story.lini.position - g.hero.position
+	scenes.prepare_block()
 	g.stored_shields -= 1
 	g.shield = 4
 	g.shield_left = 8.

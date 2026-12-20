@@ -1,6 +1,7 @@
 extends RefCounted
 
 const NAMES := ["Recovery","Strength","Speed","Time's Grace"]
+const RESCUE_COST := 5.
 const DELAYS := [30.,25.,28.,40.]
 var g
 var actor
@@ -85,12 +86,19 @@ func damage(amount: float, source: Vector3):
 		for f in g.foes:
 			if f.targeting_lini: h.redirect(f)
 
+func rescue_cost() -> float:
+	return minf(RESCUE_COST,maxf(0.,g.power-1.))
+
 func help(dt: float, holding: bool):
+	if not down(): return
 	fallen -= dt
 	var near: bool = actor.position.distance_to(g.hero.position) <= 1.5
 	rescue = rescue + dt if near and holding else 0.
 	if rescue >= 2. - .00001:
 		rescues += 1
+		# Transfer health only on completion. This is not a combat hit.
+		g.power -= rescue_cost()
+		g.rest = maxf(g.rest,3.)
 		hp = 40.
 		protection = 2.
 		quiet = 6.
