@@ -5,8 +5,8 @@ const NAMES := ["First Steel", "Frostveil", "Duskwing", "Jade Oath", "Emberfall"
 const KEYS := ["steel", "frost", "dusk", "jade", "ember", "sun"]
 const COLORS := [Color("#c4d0de"), Color("#66d7ff"), Color("#bd93ff"), Color("#52e1b0"), Color("#ff7748"), Color("#ffd063")]
 const PRICES := [
-	[0, 200, 280], [500, 200, 280], [750, 200, 280],
-	[1000, 200, 280], [1350, 200, 280], [1800, 200, 280]
+	[0, 300, 380], [1000, 300, 380], [1250, 300, 380],
+	[1500, 300, 380], [1850, 300, 380], [2300, 300, 380]
 ]
 const UNIT := preload("res://arena/fighter.gd").UNIT
 const POWERS := [
@@ -27,6 +27,39 @@ var balance := WELCOME_COINS
 var equipped := STEEL
 var levels := [1, 0, 0, 0, 0, 0]
 var progress := 0
+const SHIELD_NAMES := ["HushGlass","Reserve Shield","Mirror Glass","Black Glass","Splitglass","Dynamic Shield"]
+const SHIELD_COLORS := [Color("#cca5ff"),Color("#7be3bd"),Color("#ffc678"),Color("#acb5d6"),Color("#ffafc3"),Color("#8cddff")]
+const SHIELD_PRICES := [1400,1900,2600,3200,3600,4200]
+const SHIELD_POWERS := [[5.,7.,9.],[0.,1.,2.],[25.,40.,55.],[1.25,1.75,2.25],[90.,120.,150.],[.15,.30,.45]]
+const SHIELD_TEXT := ["Silence a blocked Healer for %s seconds.","Return an unused shield when it expires. Extra duration: %s seconds.","Reflect %s%% of blocked damage.","Final block hides you from nearby soldiers for %s seconds.","Two panes in Level II share four hits. Coverage: %s degrees.","First strikes from selected soldiers are blocked. Stagger: %s seconds."]
+var shield_levels := [0,0,0,0,0,0]
+var shield_equipped := -1
+var shield_targets := [3,7]
+
+func shield_power() -> float:
+	if shield_equipped < 0: return 0.
+	return SHIELD_POWERS[shield_equipped][shield_levels[shield_equipped]-1]
+
+func shield_price(index: int) -> int:
+	return [SHIELD_PRICES[index],300,380,0][shield_levels[index]]
+
+func shield_transact(index: int, purchase: bool, save: Callable) -> bool:
+	var old_balance := balance
+	var old_levels := shield_levels.duplicate()
+	var old_equipped := shield_equipped
+	if purchase:
+		var cost := shield_price(index)
+		if cost <= 0 or balance < cost: return false
+		balance -= cost
+		shield_levels[index] += 1
+	elif index == -1 or shield_levels[index] > 0:
+		shield_equipped = index
+	else: return false
+	if save.call(): return true
+	balance = old_balance
+	shield_levels = old_levels
+	shield_equipped = old_equipped
+	return false
 
 func read_config(cfg: ConfigFile):
 	balance = maxi(0, int(cfg.get_value("armoury","coins",WELCOME_COINS)))
@@ -36,7 +69,20 @@ func read_config(cfg: ConfigFile):
 	equipped = KEYS.find(cfg.get_value("armoury","equipped","steel"))
 	if equipped < 0 or levels[equipped] == 0: equipped = STEEL
 
+	shield_equipped = clampi(int(cfg.get_value("armoury","shield_equipped",-1)),-1,5)
+	for i in 6:
+		shield_levels[i] = clampi(int(cfg.get_value("armoury","shield_"+str(i),0)),0,3)
+	if shield_equipped >= 0 and shield_levels[shield_equipped] == 0: shield_equipped = -1
+	var targets = cfg.get_value("armoury","shield_targets",[3,7])
+	if targets is Array and targets.size() == 2:
+		shield_targets = [clampi(int(targets[0]),0,8),clampi(int(targets[1]),-1,8)]
+		if shield_targets[0] == shield_targets[1]: shield_targets[1] = -1
+
 func write_config(cfg: ConfigFile):
+	cfg.set_value("armoury","shield_equipped",shield_equipped)
+	cfg.set_value("armoury","shield_targets",shield_targets)
+	for i in 6:
+		cfg.set_value("armoury","shield_"+str(i),shield_levels[i])
 	cfg.set_value("armoury","coins",balance)
 	cfg.set_value("armoury","equipped",KEYS[equipped])
 	for i in KEYS.size():

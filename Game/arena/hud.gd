@@ -180,6 +180,10 @@ func _draw():
 	if game.shield > 0:
 		var name := "FRONT SHIELD" if game.hard_mode else "SHIELD"
 		words(Vector2(41, 147), "%s  %ds  ·  %d hits  ·  %d stored" % [name, ceili(game.shield_left), game.shield, game.stored_shields], 18, Color("#a4dcf8") if game.hard_mode else MINT)
+	elif game.shield_debt > 0:
+		words(Vector2(41,147),"SHIELD OWED  ·  1",18,RED)
+	elif game.armoury.shield_equipped == 5:
+		words(Vector2(41,147),"SHIELDS  %d  ·  Auto %d/3" % [game.stored_shields,game.shield_partial],18,MINT)
 	elif game.stored_shields > 0:
 		words(Vector2(41, 147), "SHIELDS  %d stored  ·  Right-click" % game.stored_shields, 18, MINT)
 	var plates: Array[Rect2] = [Rect2(18,15,292,435 if game.home.active else 177), Rect2(x - 26,15,270,170)]

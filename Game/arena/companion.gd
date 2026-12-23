@@ -53,7 +53,7 @@ func down() -> bool:
 func shift(offset: Vector3):
 	for step in steps: step.at -= offset
 
-func damage(amount: float, source: Vector3):
+func damage(amount: float, source: Vector3, attacker = null):
 	var h = g.home
 	if protection > 0. or (h.intangible() and h.stage != "lesson"): return
 	if down(): return
@@ -63,7 +63,7 @@ func damage(amount: float, source: Vector3):
 		g.audio.play("parry")
 		return
 	if g.shield_covers(source,true):
-		g.absorb_hit(source)
+		g.absorb_hit(source,false,attacker,amount)
 		return
 	hp = maxf(1. if h.stage == "duel" else 0., hp - amount)
 	quiet = 6.

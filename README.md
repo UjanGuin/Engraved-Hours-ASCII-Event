@@ -36,9 +36,11 @@ Move the cursor around the swordsman on the title screen to turn him. Click **<*
 
 Click the **coin** in the top-right corner to open the Armoury. Each profile starts with 50 coins. Practice and Level I deposit unspent coins when the run ends or you close the game. Level II keeps its own purse in the checkpoint until you escape.
 
-Select a sword to preview its power, buy it, then choose **Equip**. First Steel is included. Five more swords cost 500 to 1,800 coins, and each sword can reach level 3. Your balance, swords, upgrades and equipped blade are saved on this computer.
+Select a sword to preview its power, buy it, then choose **Equip**. First Steel is included. Five more swords cost 1,000 to 2,300 coins, and each sword can reach level 3. Your balance, swords, upgrades and equipped blade are saved on this computer.
 
-Sunward costs 1,800 coins. Every unblocked sword hit sends golden rays to other enemies within 3.5 metres of your target. Each ray deals 50% of the hit's damage at level 1, 70% at level 2 and 90% at level 3. A precision kill spreads only the damage of a normal full-strength hit at that percentage.
+The Shields tab offers six permanent unlocks: HushGlass (1,400 coins), Reserve Shield (1,900), Mirror Glass (2,600), Black Glass (3,200), Splitglass (3,600) and Dynamic Shield (4,200). Both sword and shield upgrades cost 300 then 380 coins. Manual blocking pushes ordinary soldiers back. Dynamic Shield automatically blocks the first qualifying strike from either of two chosen soldier types; every three automatic blocks consume a charge, and the next pickup repays any borrowed charge.
+
+Sunward costs 2,300 coins. Every unblocked sword hit sends golden rays to other enemies within 3.5 metres of your target. Each ray deals 50% of the hit's damage at level 1, 70% at level 2 and 90% at level 3. A precision kill spreads only the damage of a normal full-strength hit at that percentage.
 
 ![Title screen with Level II unlocked and a checkpoint ready to continue](docs/level-select.png)
 

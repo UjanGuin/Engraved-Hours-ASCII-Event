@@ -55,6 +55,13 @@ const PLAYER_CENTER := 1.14 + LEG_EXTENSION * .5
 const HIDDEN_SECONDS:= 3.0
 const CAMOUFLAGE_FADE := .5
 var stored_shields:= 0
+var shield_debt := 0
+var shield_partial := 0
+var shield_used := false
+var split_shield := FrostShield.new()
+var auto_shield := FrostShield.new()
+var auto_shield_left := 0.
+var smoke_left := 0.
 var shield:= 0
 var shield_left:= 0.0
 var timer:= 0.0
@@ -266,6 +273,10 @@ func setup_cast():
 	knives.setup(self)
 	street.add_child(frost_shield)
 	frost_shield.setup()
+	street.add_child(split_shield)
+	split_shield.setup()
+	street.add_child(auto_shield)
+	auto_shield.setup()
 	guard_ring = ring_mesh(0.76, 0.81, TAU, Color("#76e3ba"))
 	hero.add_child(guard_ring)
 	guard_ring.position.y = 0.05
@@ -567,6 +578,11 @@ func begin(with_story := false, with_hard := false, with_perfect := false, retur
 	power = maximum
 	clear_shield()
 	stored_shields = 0
+	shield_debt = 0
+	shield_partial = 0
+	smoke_left = 0.
+	auto_shield_left = 0.
+	auto_shield.hide()
 	cooldown_left = 0.0
 	rest = 0
 	wave = 0
@@ -782,8 +798,9 @@ func move_fighter(actor: Node3D, motion: Vector3):
 				normal = (offset + motion * first).normalized()
 		var next := actor.position + motion * first
 		if story_run:
-			var clearance := .48 if home.active and actor == story.lini else BODY_RADIUS * actor.scale.x + .44
-			next = story.limit_motion(actor.position, next, clearance)
+			var companion: bool = home.active and actor == story.lini
+			var radius := .48 if companion else BODY_RADIUS * actor.scale.x
+			next = story.limit_motion(actor.position, next, radius, 0. if companion else Story.WALL_PADDING)
 		if home.active and actor == hero: next = home.limit_step(next)
 		actor.position = next
 		if first == 1.0: return
@@ -1084,6 +1101,8 @@ func activate_shield(cursor := Vector2.INF):
 	shield = 4 if home.active else SHIELD_HITS
 	boss_shield_hits = 0
 	shield_left = 8. if home.active else SHIELD_SECONDS
+	shield_used = false
+	if armoury.shield_equipped == 1: shield_left += armoury.shield_power()
 	if hard_mode and swing <= 0.0:
 		facing = aim_direction(cursor)
 		face(hero, facing, 1.0)
@@ -1098,7 +1117,7 @@ func clear_shield():
 	update_shield_view()
 
 func update_shield_view():
-	var panel := hard_mode or home.active
+	var panel := hard_mode or home.active or armoury.shield_equipped >= 0
 	guard_ring.visible = shield > 0 and not panel
 	var direction := facing
 	var partner := hero.position if home.active else Vector3.INF
@@ -1115,11 +1134,41 @@ func update_shield_view():
 			if offset.length() <= 3.: partner = story.lini.position
 		elif offset.length() <= 3.5 and offset.dot(direction) <= FrostShield.FRONT_OFFSET:
 			partner = story.lini.position
+	var split := armoury.shield_equipped == 4 and home.active and not home.intangible()
+	if split: partner = Vector3.INF
+	if armoury.shield_equipped == 4 and not hard_mode and not home.intangible():
+		var threat = nearest_foe()
+		if threat: direction = hero.position.direction_to(threat.body.position)
+	var tint: Color = equipped_shield_color()
+	frost_shield.tint(tint,armoury.shield_equipped)
 	frost_shield.update_guard(hero.position,direction,shield > 0 and panel and hero.visible,partner,home.intangible())
+	split_shield.tint(Color("#ffafc3"),4)
+	if split and shield > 0 and is_instance_valid(story.lini):
+		split_shield.update_guard(story.lini.position,partner_direction(),true)
+	else: split_shield.hide()
+
 	frost_shield.glass_ink.set_shader_parameter("damage",0. if shield == 0 else 1. - shield / (4. if home.active else 3.))
+
+func equipped_shield_color() -> Color:
+	return Armoury.SHIELD_COLORS[armoury.shield_equipped] if armoury.shield_equipped >= 0 else Color("#8cddff")
+
+func partner_direction() -> Vector3:
+	var direction := facing
+	var distance := INF
+	for f in foes:
+		if not f.targeting_lini: continue
+		var delta: Vector3 = f.body.position - story.lini.position
+		if delta.length_squared() < distance:
+			distance = delta.length_squared()
+			direction = delta.normalized()
+	return direction
 
 func shield_covers(source: Variant, companion := false) -> bool:
 	if shield <= 0: return false
+	if armoury.shield_equipped == 4 and source != null and not home.intangible():
+		var centre: Vector3 = story.lini.position if companion else hero.position
+		var direction: Vector3 = partner_direction() if companion else frost_shield.basis.z.normalized()
+		return centre.direction_to(source).dot(direction) >= cos(deg_to_rad(armoury.shield_power()*.5))
 	if home.active: return home.covers(source,companion)
 	if not hard_mode: return true
 	return source != null and frost_shield.blocks(hero.position, facing, source)
@@ -1133,8 +1182,23 @@ func receive_damage(value: float, from_king := false, source: Variant = null):
 	audio.play("hurt")
 	lose_power(value, from_king)
 
-func absorb_hit(source, from_king := false):
+func absorb_hit(source, from_king := false, attacker = null, damage := 0.):
+	shield_used = true
 	shield -= 1
+	if attacker != null and not home.intangible():
+		if not from_king:
+			attacker.recoil += (attacker.body.position-hero.position).normalized() * (1.1 if attacker.tier < 2 else .65)
+			attacker.hurt = .28
+		if armoury.shield_equipped == 0 and attacker.kind == Fighter.HEALER:
+			attacker.special_wait = maxf(attacker.special_wait,armoury.shield_power())
+		if armoury.shield_equipped == 2:
+			var reflected: float = damage * armoury.shield_power() * .01
+			attacker.power -= reflected
+			attacker.quiet = 3.
+			if attacker.power <= 0.: reward(attacker)
+	if shield == 0 and armoury.shield_equipped == 3 and not home.intangible():
+		smoke_left = armoury.shield_power()
+		last_seen = hero.position
 	if from_king:
 		boss_shield_hits += 1
 		if boss_shield_hits >= 2: shield = 0
@@ -1176,6 +1240,8 @@ func wind_up(f, dt: float):
 	if f.delay > 0.: return
 	f.windup = false
 	f.landed = false
+	f.auto_guard_attempt = f.first_strike and not f.targeting_lini
+	if not f.targeting_lini: f.first_strike = false
 	f.impact_pause = 0.
 	f.cut_time = f.cut_duration()
 	if f.role == "king":
@@ -1218,10 +1284,17 @@ func enemy_cut(f, dt: float):
 		if king: story.danger.hide()
 		f.impact_pause = .05 if king else .024
 		if f.targeting_lini:
-			home.ally.damage(f.attack_damage(),f.body.position)
+			home.ally.damage(f.attack_damage(),f.body.position,f)
 			return
-		if not shield_covers(f.body.position): effects.mark(contact[0],delta.normalized())
-		receive_damage(maximum*.76 if king else f.attack_damage(),king,f.body.position)
+		if home.active and (home.ally.protection > 0. or home.ally.invulnerable > 0.): return
+		var damage: float = maximum*.76 if king else f.attack_damage()
+		if shield_covers(f.body.position):
+			absorb_hit(f.body.position,king,f,damage)
+		elif not king and try_auto_guard(f,contact[1]):
+			pass
+		else:
+			effects.mark(contact[0],delta.normalized())
+			receive_damage(damage,king,f.body.position)
 		return
 	if f.cut_time <= 0.:
 		f.lean = 0.
@@ -1237,6 +1310,24 @@ func enemy_cut(f, dt: float):
 				f.windup_step = 0.
 				f.windup_side = 0.
 				audio.play("ready", 1.3)
+
+func try_auto_guard(f, at: Vector3) -> bool:
+	if shield > 0 or shield_debt > 0 or armoury.shield_equipped != 5 or home.intangible(): return false
+	if not f.auto_guard_attempt or f.kind not in armoury.shield_targets: return false
+	shield_partial += 1
+	if shield_partial == 3:
+		shield_partial = 0
+		if stored_shields > 0: stored_shields -= 1
+		else: shield_debt = 1
+	f.hurt = armoury.shield_power()
+	auto_shield.tint(Color("#8cddff"),5)
+	auto_shield.update_guard(hero.position,hero.position.direction_to(f.body.position),true)
+	auto_shield.position = at
+	auto_shield.scale = Vector3.ONE*.28
+	auto_shield_left = .22
+	audio.play("parry")
+	message("Automatic block · %d/3" % shield_partial if shield_debt == 0 else "Shield owed · 1")
+	return true
 
 func approach_direction(f, direction: Vector3) -> Vector3:
 	# Give a nearby fighter ahead room before the solid body collision.
@@ -1335,7 +1426,7 @@ func enemy_turn(f, dt: float):
 	if f.targeting_lini:
 		target = story.lini.position
 		if f.kind == Fighter.SCOUT: f.flank_left = 0.
-	elif hidden_now:
+	elif hidden_now or (smoke_left > 0. and f.body.position.distance_to(hero.position) < 5.):
 		var a: float = f.step + timer * .32
 		target = last_seen + Vector3(cos(a), 0, sin(a)) * (3.5 + f.tier)
 	else:
@@ -1346,7 +1437,7 @@ func enemy_turn(f, dt: float):
 			target = story.king_waypoint(f.body.position, target, BODY_RADIUS * f.body.scale.x + .44)
 	var delta: Vector3 = target - f.body.position
 	var victim: Vector3 = story.lini.position if f.targeting_lini else hero.position
-	var ready: bool = ((not hidden_now or f.targeting_lini) and f.flank_left <= 0. and f.delay <= 0. and f.hurt <= 0.
+	var ready: bool = ((not hidden_now or f.targeting_lini) and (smoke_left <= 0. or f.targeting_lini or f.body.position.distance_to(hero.position) >= 5.) and f.flank_left <= 0. and f.delay <= 0. and f.hurt <= 0.
 		and victim.distance_to(f.body.position) < 1.85 and encounters.available_attack(self, f))
 	var pace: float = 1.1 if hidden_now and not f.targeting_lini else Fighter.PACE[f.kind]
 	var gap := 1.35
@@ -1433,7 +1524,8 @@ func check_shields():
 		if coins < 6: message("Shield costs 6 coins")
 		else:
 			coins -= 6
-			stored_shields += 1
+			if shield_debt > 0: shield_debt = 0
+			else: stored_shields += 1
 			exhausted[cell_under] = timer + 40.0
 			pickup.hide()
 			audio.play("found")
@@ -1496,6 +1588,8 @@ func recenter_world():
 		camera_at -= offset
 		camera.position -= offset
 		if frost_shield.visible: frost_shield.position -= offset
+		if split_shield.visible: split_shield.position -= offset
+		if auto_shield.visible: auto_shield.position -= offset
 		last_seen -= offset
 		for f in foes: f.body.position -= offset
 		pistol.rebase(offset)
@@ -1520,9 +1614,14 @@ func tick_run(dir: Vector3, dt: float):
 		if mode != "run": return
 		if home.stage in ["counter","lesson"]: dir *= .65
 	shield_fx.tick(dt)
+	smoke_left = maxf(0.,smoke_left-dt)
+	auto_shield_left = maxf(0.,auto_shield_left-dt)
+	if auto_shield_left == 0.: auto_shield.hide()
+	else: auto_shield.scale = Vector3.ONE * (.28 * smoothstep(0.,.13,auto_shield_left))
 	if shield > 0:
 		shield_left -= dt
 		if shield_left <= 1e-09:
+			if armoury.shield_equipped == 1 and not shield_used and not home.intangible(): stored_shields += 1
 			clear_shield()
 	timer += dt
 	notice_time -= dt

@@ -13,6 +13,8 @@ float frost_noise(vec2 at) {
 	return mix(top, bottom, blend.y);
 }
 
+uniform vec4 tint : source_color = vec4(.55,.86,1.,1.);
+uniform int style = -1;
 uniform float damage;
 uniform float half_width = .54;
 uniform float arc_depth = 0.;
@@ -43,5 +45,16 @@ void fragment() {
 	if (rail) {
 		ALBEDO = vec3(.686, .89, .976);
 		ALPHA = .88;
+	}
+	ALBEDO *= tint.rgb / vec3(.55,.86,1.);
+	if (!rail && style >= 0) {
+		float pattern = 0.;
+		if (style == 0) pattern = pow(abs(sin(UV.x*28.)*sin(UV.y*34.)),14.);
+		if (style == 1) pattern = 1.-smoothstep(.003,.018,abs(UV.y-fract(-TIME*.12)));
+		if (style == 2) pattern = pow(abs(sin((UV.x+UV.y)*25.-TIME*2.)),22.);
+		if (style == 3) { pattern = frost_noise(UV*18.+vec2(0.,TIME*.3)); ALBEDO *= .42; }
+		if (style == 4) pattern = pow(abs(sin(UV.x*19.)),18.);
+		if (style == 5) pattern = pow(abs(sin((UV.x+UV.y)*14.)*sin((UV.x-UV.y)*14.)),8.);
+		ALBEDO += tint.rgb * pattern * .24;
 	}
 }

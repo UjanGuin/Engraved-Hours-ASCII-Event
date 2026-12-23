@@ -12,6 +12,11 @@ const Palace = preload("res://arena/mansion.gd")
 const Lini = preload("res://arena/lini.gd")
 const KNIFE_STALL_ROUTE := Vector2(-1.0, 300.0)
 const GATE_HALF := 3.5
+const OPEN_ANGLE := 1.49
+const LEAF_DEPTH := .32
+const POST_X := 3.85
+const POST_SIZE := Vector2(1.25,1.7)
+const WALL_PADDING := .44
 const WALL_STEP := 4.0
 const BOSS_RANGE := 4.1
 const AURA_RANGE := 3.6
@@ -91,13 +96,13 @@ func box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color, rotatio
 
 func build_gate():
 	for side in [-1, 1]:
-		box(gate, Vector3(side * 3.85, 3.4, 0), Vector3(1.25, 6.8, 1.7), STONE)
-		box(gate, Vector3(side * 3.85, 6.9, 0), Vector3(1.57, .32, 1.95), EDGE)
+		box(gate, Vector3(side * POST_X, 3.4, 0), Vector3(POST_SIZE.x, 6.8, POST_SIZE.y), STONE)
+		box(gate, Vector3(side * POST_X, 6.9, 0), Vector3(1.57, .32, 1.95), EDGE)
 		box(gate, Vector3(side * 3.3, 2.7, .94), Vector3(.24, .58, .25), GOLD)
 		var door := Node3D.new()
 		gate.add_child(door)
 		doors.append(door)
-		box(door, Vector3(-side * 1.75, 2.18, 0), Vector3(3.5, 4.36, .32), Color("#42332f"))
+		box(door, Vector3(-side * GATE_HALF*.5, 2.18, 0), Vector3(GATE_HALF, 4.36, LEAF_DEPTH), Color("#42332f"))
 		for i in 6:
 			box(door, Vector3(-side * (.2 + i * .59), 2.18, .19), Vector3(.1, 4.36, .06), EDGE)
 		for y in [.7, 3.6]:
@@ -213,7 +218,7 @@ func refresh_geometry(force := false):
 	for index in 2:
 		var side := -1 if index == 0 else 1
 		doors[index].position.x = side * GATE_HALF
-		doors[index].rotation.y = -side * 1.49 * smoothstep(0.0, 1.0, gate_push)
+		doors[index].rotation.y = -side * gate_angle()
 	var band := roundi(at.x / WALL_STEP)
 	if band == wall_band and not force: return
 	wall_band = band
@@ -232,12 +237,49 @@ func refresh_geometry(force := false):
 		# this wall without changing the horizontal band.
 		section.show()
 
-func limit_motion(from: Vector3, to: Vector3, radius: float) -> Vector3:
+func gate_angle() -> float:
+	return OPEN_ANGLE * smoothstep(0.0, 1.0, gate_push)
+
+# Sweep against the entry faces of a box in its own axes. Retain the
+# tangential part of a step so walking along the wood never pins the player.
+static func slide_box(a: Vector2, b: Vector2, half_size: Vector2) -> Vector2:
+	for axis in 2:
+		var side := signf(a[axis])
+		var face := half_size[axis] * side
+		if absf(a[axis]) < half_size[axis]-.0001: continue
+		if (b[axis]-face)*side >= 0. or (b[axis]-a[axis])*side >= 0.: continue
+		var other := 1-axis
+		var t := clampf((face-a[axis])/(b[axis]-a[axis]),0.,1.)
+		if absf(lerpf(a[other],b[other],t)) <= half_size[other]:
+			b[axis] = face + side*.0001
+	return b
+
+func gate_motion(a: Vector2, b: Vector2, radius: float) -> Vector2:
+	# Posts and doors have their own thickness, so only add body clearance.
+	var padding := Vector2.ONE * radius
+	var angle := gate_angle()
+	for side in [-1.,1.]:
+		var post := Vector2(side * POST_X,0.)
+		b = post + slide_box(a-post,b-post,POST_SIZE*.5+padding)
+		var along := Vector2(-side*cos(angle),sin(angle))
+		var centre := Vector2(side*GATE_HALF,0.) + along*GATE_HALF*.5
+		var frame := Transform2D(along,along.orthogonal(),centre)
+		var bounds := Vector2(GATE_HALF,LEAF_DEPTH)*.5+padding
+		b = frame * slide_box(a*frame,b*frame,bounds)
+	return b
+
+func limit_motion(from: Vector3, to: Vector3, body_radius: float, wall_padding := 0.) -> Vector3:
+	var radius := body_radius + wall_padding
 	var b := route(to + origin())
 	# Preserve local movement precision throughout the long open stretch.
 	var entrance := gate_at()
-	if b.y > entrance.y + radius and b.y < DOOR.y - 3.0 and (from + origin()).dot(forward) > entrance.y: return to
+	var clear_of_gate := entrance.y + GATE_HALF + radius
+	if b.y > clear_of_gate and b.y < DOOR.y - 3.0 and (from + origin()).dot(forward) > clear_of_gate: return to
 	var a := route(from + origin())
+	if not game.home.active and minf(a.y,b.y) <= clear_of_gate and maxf(a.y,b.y) >= entrance.y-POST_SIZE.y-radius:
+		var reach := POST_X + POST_SIZE.x*.5 + body_radius
+		if minf(a.x,b.x) <= reach and maxf(a.x,b.x) >= -reach:
+			b = entrance + gate_motion(a-entrance,b-entrance,body_radius)
 	if gate_push < 1.0 or absf(b.x) >= GATE_HALF - radius:
 		var old_side := a.y - wall_depth(a.x)
 		var new_wall := wall_depth(b.x)

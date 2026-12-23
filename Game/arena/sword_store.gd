@@ -11,6 +11,7 @@ const CONTENT := Vector2(1260,764)
 var game
 var inventory: A
 var selected := 0
+var shields := false
 var sheet: Control
 var cards: Array[Button] = []
 var buy: Button
@@ -80,6 +81,14 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, primar
 	return b
 
 func art(parent: Control, index: int, rect: Rect2, large := false):
+	if shields:
+		var emblem := Control.new()
+		emblem.position = rect.position
+		emblem.size = rect.size
+		emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(emblem)
+		emblem.draw.connect(draw_shield.bind(emblem,index))
+		return
 	var icon := Art.new()
 	icon.index = index
 	icon.large = large
@@ -104,17 +113,20 @@ func render():
 	sheet.draw.connect(Art.coin.bind(sheet,Vector2(CONTENT.x-amount_width-19.,22.),10.))
 	label(sheet,amount,Rect2(1000,0,260,44),18,GOLD,ui.mono,HORIZONTAL_ALIGNMENT_RIGHT)
 	label(sheet,"Armoury",Rect2(0,61,700,72),56,PAPER,ui.serif)
-	label(sheet,"Unspent coins from each run are saved here.",Rect2(2,136,745,34),20,MUTED,ui.normal)
+	button(sheet,Rect2(0,136,145,44),"Swords",switch_tab.bind(false),not shields)
+	button(sheet,Rect2(154,136,145,44),"Shields",switch_tab.bind(true),shields)
+	if shields:
+		button(sheet,Rect2(324,136,420,44),"Use standard shield",standard_shield).disabled = inventory.shield_equipped == -1
 	for i in A.NAMES.size(): make_card(i)
 	details()
 
 func make_card(i: int):
-	var lvl: int = inventory.levels[i]
-	var tint: Color = A.COLORS[i]
+	var lvl: int = levels()[i]
+	var tint: Color = colors()[i]
 	var rect := Rect2((i%3)*256,198+floori(i/3.)*284,238,264)
 	var card := button(sheet,rect,"",select_sword.bind(i))
 	cards.append(card)
-	card.tooltip_text = A.NAMES[i]
+	card.tooltip_text = names()[i]
 	var active := i == selected
 	var bg := INK.lerp(tint,.09 if active else .027)
 	card.add_theme_stylebox_override("normal",box(bg,GOLD if active else LINE,22,2 if active else 1))
@@ -122,15 +134,15 @@ func make_card(i: int):
 	card.add_theme_stylebox_override("focus",box(Color.TRANSPARENT,PAPER,22,1))
 	card.add_theme_stylebox_override("pressed",box(bg.lightened(.10),PAPER,22,2))
 	art(card,i,Rect2(11,12,216,158))
-	label(card,A.NAMES[i],Rect2(0,167,238,36),25,PAPER,game.ui.serif,HORIZONTAL_ALIGNMENT_CENTER)
+	label(card,names()[i],Rect2(0,167,238,36),25,PAPER,game.ui.serif,HORIZONTAL_ALIGNMENT_CENTER)
 	if lvl == 0:
-		var cost := str(inventory.price(i))
+		var cost := str(price(i))
 		var coin_x: float = 116.-game.ui.mono.get_string_size(cost,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x*.5
 		card.draw.connect(Art.coin.bind(card,Vector2(coin_x,229),8.))
 		label(card,cost,Rect2(coin_x+14.,211,100,36),16,GOLD,game.ui.mono)
 	else:
-		var status := "Equipped" if inventory.equipped == i else "Owned"
-		label(card,"%s · Lv %d" % [status,lvl],Rect2(0,211,238,36),17,GOLD if inventory.equipped == i else MUTED,game.ui.mono,HORIZONTAL_ALIGNMENT_CENTER)
+		var status := "Equipped" if equipped() == i else "Owned"
+		label(card,"%s · Lv %d" % [status,lvl],Rect2(0,211,238,36),17,GOLD if equipped() == i else MUTED,game.ui.mono,HORIZONTAL_ALIGNMENT_CENTER)
 
 func details():
 	var ui = game.ui
@@ -139,25 +151,38 @@ func details():
 	panel.size = Vector2(466,666)
 	panel.add_theme_stylebox_override("panel",box(Color("#10171d"),LINE,26))
 	sheet.add_child(panel)
-	var lvl: int = inventory.levels[selected]
-	var tint: Color = A.COLORS[selected]
+	var lvl: int = levels()[selected]
+	var tint: Color = colors()[selected]
 	art(panel,selected,Rect2(20,8,426,300),true)
-	label(panel,A.NAMES[selected],Rect2(32,312,402,55),40,PAPER,ui.serif)
+	label(panel,names()[selected],Rect2(32,312,402,55),40,PAPER,ui.serif)
 	var current := maxi(1,lvl)
 	var level_text := "Level %d / 3" % current if lvl else "Level 1 preview"
 	label(panel,level_text,Rect2(34,370,396,28),17,tint,ui.mono)
-	label(panel,inventory.description(selected,current),Rect2(34,404,panel.size.x-68,65),19,PAPER,ui.normal,HORIZONTAL_ALIGNMENT_LEFT,true)
+	label(panel,description(selected,current),Rect2(34,404,panel.size.x-68,65),19,PAPER,ui.normal,HORIZONTAL_ALIGNMENT_LEFT,true)
 	var next := "Fully upgraded"
 	if lvl < A.MAX_LEVEL:
-		var values: Array = A.POWERS[selected]
-		var units := ["s","%","s"," HP"," damage","%"]
+		var values: Array = A.SHIELD_POWERS[selected] if shields else A.POWERS[selected]
+		var units := ["s","s","%","s","°","s"] if shields else ["s","%","s"," HP"," damage","%"]
 		next = "Lv %d  %s%s   →   Lv %d  %s%s" % [current,values[current-1],units[selected],current+1,values[current],units[selected]]
-	label(panel,next,Rect2(34,480,398,36),18,MUTED,ui.mono)
-	var cost := inventory.price(selected)
+	if shields and selected == 5:
+		for slot in 2:
+			var picker := OptionButton.new()
+			picker.position = Vector2(34+slot*202,480)
+			picker.size = Vector2(194,36)
+			if slot == 1: picker.add_item("None",99)
+			var types := ["Light","Medium","Heavy","Shadow Scout","Twin Blade","Iron Guard","Hunter","Fallen Knight","Healer"]
+			for kind in types.size(): picker.add_item(types[kind],kind)
+			for idx in picker.item_count:
+				if picker.get_item_id(idx) == inventory.shield_targets[slot] or (picker.get_item_id(idx)==99 and inventory.shield_targets[slot]==-1): picker.select(idx)
+			picker.item_selected.connect(change_target.bind(picker,slot))
+			panel.add_child(picker)
+	else:
+		label(panel,next,Rect2(34,480,398,36),18,MUTED,ui.mono)
+	var cost := price(selected)
 	warning = label(panel,"",Rect2(34,530,396,38),17,MUTED,ui.normal)
 	if cost > inventory.balance: warning.text = "Earn %d more coins" % (cost-inventory.balance)
 	if lvl > 0:
-		var active := inventory.equipped == selected
+		var active := equipped() == selected
 		equip = button(panel,Rect2(32,578,402 if cost==0 else 148,56),"Equipped" if active else "Equip",purchase.bind(false),not active)
 		equip.disabled = active
 	if cost > 0:
@@ -180,10 +205,64 @@ func select_sword(i: int):
 	cards[i].grab_focus()
 
 func purchase(upgrade: bool):
-	if not inventory.transact(selected,upgrade,game.save_stats):
+	if not (inventory.shield_transact(selected,upgrade,game.save_stats) if shields else inventory.transact(selected,upgrade,game.save_stats)):
 		warning.text = "Could not save. Your coins are safe."
 		return
 	game.skin.apply(inventory)
 	game.audio.play("found" if upgrade else "bell")
 	render()
 	cards[selected].grab_focus()
+
+func levels() -> Array:
+	return inventory.shield_levels if shields else inventory.levels
+
+func names() -> Array:
+	return A.SHIELD_NAMES if shields else A.NAMES
+
+func colors() -> Array:
+	return A.SHIELD_COLORS if shields else A.COLORS
+
+func equipped() -> int:
+	return inventory.shield_equipped if shields else inventory.equipped
+
+func price(index: int) -> int:
+	return inventory.shield_price(index) if shields else inventory.price(index)
+
+func description(index: int, rank: int) -> String:
+	return A.SHIELD_TEXT[index] % str(A.SHIELD_POWERS[index][rank-1]) if shields else inventory.description(index,rank)
+
+func switch_tab(value: bool):
+	shields = value
+	selected = maxi(0,equipped())
+	render()
+
+func standard_shield():
+	if inventory.shield_transact(-1,false,game.save_stats): render()
+
+func change_target(idx: int, picker: OptionButton, slot: int):
+	var old := inventory.shield_targets.duplicate()
+	var kind := picker.get_item_id(idx)
+	if kind == 99: kind = -1
+	if kind != -1 and kind == old[1-slot]:
+		inventory.shield_targets[1-slot] = -1 if slot == 0 else old[1]
+	inventory.shield_targets[slot] = kind
+	if not game.save_stats(): inventory.shield_targets = old
+	render()
+
+func draw_shield(canvas: Control, index: int):
+	var c: Color = A.SHIELD_COLORS[index]
+	var center := canvas.size * .5
+	var r := minf(canvas.size.x,canvas.size.y)*.42
+	var outline := PackedVector2Array([Vector2(-.74,-.9),Vector2(.74,-.9),Vector2(.68,.25),Vector2(0,.95),Vector2(-.68,.25),Vector2(-.74,-.9)])
+	for i in outline.size(): outline[i] = center + outline[i]*r
+	canvas.draw_colored_polygon(outline,c.darkened(.75))
+	canvas.draw_polyline(outline,c,2.,true)
+	var font: Font = game.ui.mono
+	for y in range(-4,5):
+		var count := 5 if y < 2 else 5-y
+		var glyphs := ["+","x","=","|",":","/"]
+		for x in range(-count,count+1):
+			var at := center+Vector2(x*r*.12,y*r*.15)
+			canvas.draw_string(font,at,glyphs[(absi(x)+absi(y)+index)%6],HORIZONTAL_ALIGNMENT_LEFT,-1,14,c.darkened(.12))
+	var marks := ["X","+","<>","O","II","<>"]
+	canvas.draw_string(font,center+Vector2(-r*.21,r*.23),marks[index],HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(r*.55),c)

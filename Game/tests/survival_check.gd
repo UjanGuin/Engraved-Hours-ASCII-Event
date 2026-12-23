@@ -51,6 +51,7 @@ func verify():
 	verify_play_counts()
 	verify_title_angles()
 	verify_armoury()
+	verify_shield_shop()
 	verify_frame_pacing()
 	verify_footwork()
 	verify_specialists()
@@ -209,9 +210,9 @@ func verify_armoury():
 	var path := "user://armoury-test-%d.cfg" % OS.get_process_id()
 	var inventory = g.armoury
 	g.load_stats(path)
-	expect(inventory.balance == 50 and inventory.price(1) == 500, "Welcome credit and first unlock")
+	expect(inventory.balance == 50 and inventory.price(1) == 1000, "Welcome credit and first unlock")
 	for prices in inventory.PRICES:
-		expect(prices[1] == 200 and prices[2] == 280, "Every sword upgrades for 200 and 280 coins")
+		expect(prices[1] == 300 and prices[2] == 380, "Every sword upgrades for 300 and 380 coins")
 	g.ui.layer.get_node("Wallet").pressed.emit()
 	var store = g.ui.layer
 	store.cards[1].pressed.emit()
@@ -220,17 +221,17 @@ func verify_armoury():
 	press_key(KEY_ESCAPE)
 	expect(g.mode == "title", "Escape closes the armoury")
 	practice()
-	g.coins = 456
+	g.coins = 956
 	g.hero.position = g.shops[4].position
 	g.check_shields()
 	g.finish_run()
 	g.finish_run()
-	expect(inventory.balance == 500, "Only leftover coins transfer and each run transfers once")
+	expect(inventory.balance == 1000, "Only leftover coins transfer and each run transfers once")
 	g.title_screen()
 	g.ui.layer.get_node("Wallet").pressed.emit()
 	store = g.ui.layer
 	store.cards[1].pressed.emit()
-	expect(not inventory.transact(1,true,func(): return false) and inventory.balance == 500 and inventory.levels[1] == 0, "A failed save cancels the purchase")
+	expect(not inventory.transact(1,true,func(): return false) and inventory.balance == 1000 and inventory.levels[1] == 0, "A failed save cancels the purchase")
 	store.buy.pressed.emit()
 	store.equip.pressed.emit()
 	expect(inventory.balance == 0 and inventory.equipped == 1 and g.skin.wisps.visible, "Buy and equip Frostveil from its card")
@@ -239,7 +240,7 @@ func verify_armoury():
 	inventory.equipped = 0
 	g.load_stats(path)
 	expect(inventory.balance == 0 and inventory.equipped == 1 and inventory.levels[1] == 1, "A zero wallet stays empty and the equipped sword persists")
-	inventory.balance = 480
+	inventory.balance = 680
 	store.render()
 	store.buy.pressed.emit()
 	store.buy.pressed.emit()
@@ -839,6 +840,7 @@ func verify_story():
 		expect(g.story.gate_push > .3 and not g.story.inside, "Both leaves move under pressure")
 		advance(1.2, g.story.forward)
 		expect(g.story.inside and g.story.gate_push == 1.0 and g.story_zoom_locked, "Pushing admits the player")
+		verify_open_gate()
 		g.hero.position = g.story.local(g.story.GATE + Vector2(0.,21.))
 		g.zoom = 8.6
 		g.camera_view(1.,true)
@@ -954,6 +956,40 @@ func verify_story():
 	expect(samples.back().at.distance_to(g.sword_tip(g.pistol.sword)) < .001, "Highlight follows the sword tip")
 	advance(.4)
 	expect(g.effects.tracks.is_empty(), "Glint fades after the cut")
+
+func verify_open_gate():
+	var story = g.story
+	var centre: Vector3 = story.local(story.GATE)
+	for side in [-1.,1.]:
+		# Cross each open leaf from the passage and from the courtyard.
+		g.hero.position = centre + story.forward*2.4
+		g.move_fighter(g.hero,story.right*side*5.)
+		var at: Vector2 = story.route(g.hero.position-centre)
+		expect(at.x*side > 2.4 and at.x*side < 2.9,"dash stops at the inside face of an open door")
+		for tick in 120:
+			g.move_fighter(g.hero,story.right*side*.04)
+		at = story.route(g.hero.position-centre)
+		expect(at.x*side > 2.4 and at.x*side < 2.9,"holding sideways cannot push through the panel")
+		var before_slide := at
+		g.move_fighter(g.hero,story.forward*.55 + story.right*side*.18)
+		at = story.route(g.hero.position-centre)
+		expect(at.y-before_slide.y > .51 and at.x*side < before_slide.x*side,"slide along the open door %s -> %s" % [before_slide,at])
+		g.hero.position = centre + story.forward*2.4 + story.right*side*5.
+		g.move_fighter(g.hero,-story.right*side*5.)
+		at = story.route(g.hero.position-centre)
+		expect(at.x*side > 3.8 and at.x*side < 4.2,"outer face of the open door is solid")
+		g.hero.position = centre
+		g.move_fighter(g.hero,story.right*side*4.)
+		at = story.route(g.hero.position-centre)
+		expect(at.x*side > 2.5 and at.x*side < 2.8,"gatepost stops sideways movement")
+		g.hero.position = centre + story.forward*5.
+		g.move_fighter(g.hero,story.right*side*5.)
+		expect(g.hero.position.distance_to(centre+story.forward*5.+story.right*side*5.) < .001,"free movement past the ends of the doors")
+	g.hero.position = centre-story.forward*2.
+	g.move_fighter(g.hero,story.forward*7.)
+	expect(g.hero.position.distance_to(centre+story.forward*5.) < .001,"open doorway admits forward movement")
+	g.move_fighter(g.hero,-story.forward*7.)
+	expect(g.hero.position.distance_to(centre-story.forward*2.) < .001,"open doorway admits return movement")
 
 func verify_power_and_coins():
 	practice()
@@ -1214,3 +1250,38 @@ func run(host, args: PackedStringArray):
 		result = {"checks": count, "failures": failures}
 	print("ENGRAVED HOURS ", JSON.stringify(result))
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+func verify_shield_shop():
+	practice()
+	var a = g.armoury
+	var old: Array = a.shield_levels.duplicate()
+	var old_equipped: int = a.shield_equipped
+	var old_balance: int = a.balance
+	a.balance = 20000
+	for i in 6:
+		expect(a.shield_transact(i,true,g.save_stats),"Shield unlock %d" % i)
+		expect(a.shield_transact(i,false,g.save_stats),"Shield equip %d" % i)
+	g.stored_shields = 0
+	for i in 3:
+		var foe = g.add_foe(F.SCOUT,Vector3.RIGHT*(i+2))
+		foe.auto_guard_attempt = true
+		expect(g.try_auto_guard(foe,g.hero.position+Vector3.UP),"Automatic block")
+	expect(g.shield_debt == 1 and g.shield_partial == 0,"Three automatic blocks create one shield debt")
+	var foe = g.add_foe(F.SCOUT,Vector3.LEFT*2.)
+	foe.auto_guard_attempt = true
+	expect(not g.try_auto_guard(foe,g.hero.position),"Debt caps automatic blocks")
+	g.coins = 6
+	g.hero.position = g.shops[4].position
+	g.check_shields()
+	expect(g.shield_debt == 0 and g.stored_shields == 0,"Pickup pays shield debt")
+	a.shield_equipped = 2
+	g.stored_shields = 1
+	g.activate_shield()
+	var hp: float = foe.power
+	g.absorb_hit(foe.body.position,false,foe,20.)
+	expect(is_equal_approx(foe.power,hp-5.),"Mirror returns one quarter damage")
+	a.shield_levels = old
+	a.shield_equipped = old_equipped
+	a.balance = old_balance
+	practice()

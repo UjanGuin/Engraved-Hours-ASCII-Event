@@ -71,6 +71,8 @@ func rise(dt: float):
 	torso.position.y = -2.7 * smoothstep(.08,1.12,emerging)
 	torso.rotation.x = -.28 * smoothstep(0.,.48,emerging)
 	eyes.visible = emerging < .18
+var first_strike := true
+var auto_guard_attempt := false
 var follow_up := false
 var special_wait := 0.
 var dash_left := 0.

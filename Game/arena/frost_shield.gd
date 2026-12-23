@@ -76,6 +76,11 @@ func update_guard(hero_position: Vector3, direction: Vector3, active: bool,
 			bar.position.z = -arc_depth
 	if starting: reset_physics_interpolation()
 
+func tint(color: Color, style := -1):
+	glass_ink.set_shader_parameter("tint",color)
+	rail_ink.set_shader_parameter("tint",color)
+	glass_ink.set_shader_parameter("style",style)
+
 func surface_depth(x: float) -> float:
 	if arc_depth <= 0.: return 0.
 	var half := PANEL_WIDTH * scale.x * .5

@@ -103,6 +103,8 @@ func start(game, save := {}, carry := {}):
 	g.knives.owned = data.get("knives",false)
 	g.knives.count = data.get("count",0)
 	g.stored_shields = data.get("shields",0)
+	g.shield_debt = clampi(int(data.get("shield_debt",0)),0,1)
+	g.shield_partial = clampi(int(data.get("shield_partial",0)),0,2)
 	g.coins = save.get("coins",0)
 	g.kills = save.get("kills",0)
 	g.score = save.get("score",0)
@@ -167,6 +169,7 @@ func cleanup():
 func gear() -> Dictionary:
 	return {"pistol":g.pistol.owned,"equipped":g.pistol.equipped,"ammo":g.pistol.ammo,
 		"knives":g.knives.owned,"count":g.knives.count,"shields":g.stored_shields,
+		"shield_debt":g.shield_debt,"shield_partial":g.shield_partial,
 		"sword":g.armoury.equipped,"outfit":g.costume_index,"progress":g.armoury.progress,
 		"blossom":story.lini.blossom,"power":g.maximum}
 
