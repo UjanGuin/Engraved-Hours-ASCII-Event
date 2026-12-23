@@ -108,7 +108,7 @@ func run(t, game):
 			else:
 				runner.click(MOUSE_BUTTON_RIGHT)
 		check(h.stage == "barrier" and g.stored_shields == 0 and g.shield == 4,"shield activates once for sword %d" % sword)
-		var planted: Vector3 = h.scenes.guard_target()
+		var planted: Vector3 = first.body.position
 		var protected_hp: float = ally.hp
 		var panel = g.frost_shield
 		check(panel.visible and not g.guard_ring.visible and panel.scale.x > 1. and panel.scale.y == 1.,"wide rectangular barrier")
@@ -118,6 +118,7 @@ func run(t, game):
 			for frame in 260:
 				if h.scenes.hit > i: break
 				h.scene_tick(1./120.)
+				if i == 0 and frame == 35: check(first.body.position.is_equal_approx(planted),"no glide as the first shield rises")
 			check(h.scenes.hit == i+1 and g.shield == 3-i and h.stage == "awaken","casting block %d" % i)
 			check(first.body.position.is_equal_approx(planted),"soldier planted throughout barrier")
 			if i < 3:

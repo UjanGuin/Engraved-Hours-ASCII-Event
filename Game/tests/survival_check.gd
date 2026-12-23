@@ -1252,6 +1252,12 @@ func run(host, args: PackedStringArray):
 	get_tree().quit(0 if failures.is_empty() else 1)
 
 
+func attack_once(foe):
+	foe.delay = 0.
+	for i in 360:
+		g.enemy_turn(foe,1./120.)
+		if foe.landed: return
+
 func verify_shield_shop():
 	practice()
 	var a = g.armoury
@@ -1262,11 +1268,30 @@ func verify_shield_shop():
 	for i in 6:
 		expect(a.shield_transact(i,true,g.save_stats),"Shield unlock %d" % i)
 		expect(a.shield_transact(i,false,g.save_stats),"Shield equip %d" % i)
+	var previous_targets: Array = a.shield_targets
+	a.shield_targets = [F.HUNTER,F.SCOUT]
 	g.stored_shields = 0
-	for i in 3:
-		var foe = g.add_foe(F.SCOUT,Vector3.RIGHT*(i+2))
-		foe.auto_guard_attempt = true
-		expect(g.try_auto_guard(foe,g.hero.position+Vector3.UP),"Automatic block")
+	for direction in [g.story.right,-g.story.forward,g.story.forward]:
+		var kind := F.SCOUT if direction == -g.story.forward else F.HUNTER
+		var attacker = g.add_foe(kind,g.hero.position+direction*1.45)
+		var before: float = g.power
+		attack_once(attacker)
+		expect(attacker.landed and g.power == before and g.shield_fx.blocks.size() == 1,"First strike shows a dynamic pane")
+		if not g.shield_fx.blocks.is_empty():
+			var blade: Node3D = attacker.weapon()
+			var closest := Geometry3D.get_closest_point_to_segment(g.shield_fx.blocks[0].at,blade.to_global(Vector3.UP*.20),g.sword_tip(blade))
+			expect(closest.distance_to(g.shield_fx.blocks[0].at) < .001,"Dynamic pane anchors to the blade")
+		g.shield_fx.tick(.25)
+		expect(g.shield_fx.blocks.size() == 1,"Pane stays readable through contact")
+		g.shield_fx.tick(.2)
+		expect(g.shield_fx.blocks.is_empty(),"Pane fades after impact")
+		for frame in 180:
+			if attacker.cut_time <= 0.: break
+			g.enemy_turn(attacker,1./120.)
+		attacker.landed = false
+		attack_once(attacker)
+		expect(g.power < before and g.shield_fx.blocks.is_empty(),"Repeat strikes bypass automatic protection")
+		g.clean_foes()
 	expect(g.shield_debt == 1 and g.shield_partial == 0,"Three automatic blocks create one shield debt")
 	var foe = g.add_foe(F.SCOUT,Vector3.LEFT*2.)
 	foe.auto_guard_attempt = true
@@ -1282,6 +1307,7 @@ func verify_shield_shop():
 	g.absorb_hit(foe.body.position,false,foe,20.)
 	expect(is_equal_approx(foe.power,hp-5.),"Mirror returns one quarter damage")
 	a.shield_levels = old
+	a.shield_targets = previous_targets
 	a.shield_equipped = old_equipped
 	a.balance = old_balance
 	practice()

@@ -59,8 +59,6 @@ var shield_debt := 0
 var shield_partial := 0
 var shield_used := false
 var split_shield := FrostShield.new()
-var auto_shield := FrostShield.new()
-var auto_shield_left := 0.
 var smoke_left := 0.
 var shield:= 0
 var shield_left:= 0.0
@@ -275,8 +273,6 @@ func setup_cast():
 	frost_shield.setup()
 	street.add_child(split_shield)
 	split_shield.setup()
-	street.add_child(auto_shield)
-	auto_shield.setup()
 	guard_ring = ring_mesh(0.76, 0.81, TAU, Color("#76e3ba"))
 	hero.add_child(guard_ring)
 	guard_ring.position.y = 0.05
@@ -581,8 +577,6 @@ func begin(with_story := false, with_hard := false, with_perfect := false, retur
 	shield_debt = 0
 	shield_partial = 0
 	smoke_left = 0.
-	auto_shield_left = 0.
-	auto_shield.hide()
 	cooldown_left = 0.0
 	rest = 0
 	wave = 0
@@ -1121,13 +1115,17 @@ func update_shield_view():
 	guard_ring.visible = shield > 0 and not panel
 	var direction := facing
 	var partner := hero.position if home.active else Vector3.INF
+	var origin := hero.position
+	var lesson_width := 0.
 	if home.active and shield > 0:
 		var offset := story.lini.position - hero.position
 		if home.intangible():
 			# Keep the lesson shield between the pair and the soldier even
 			# when the cursor moves or the hero turns to present his sword.
 			direction = home.scenes.guard_normal()
-			partner = hero.position + home.barrier_offset
+			partner = Vector3.INF
+			origin = home.scenes.panel_center
+			lesson_width = home.scenes.panel_width
 		elif not hard_mode:
 			var threat = nearest_foe()
 			if threat: direction = hero.position.direction_to(threat.body.position)
@@ -1141,7 +1139,7 @@ func update_shield_view():
 		if threat: direction = hero.position.direction_to(threat.body.position)
 	var tint: Color = equipped_shield_color()
 	frost_shield.tint(tint,armoury.shield_equipped)
-	frost_shield.update_guard(hero.position,direction,shield > 0 and panel and hero.visible,partner,home.intangible())
+	frost_shield.update_guard(origin,direction,shield > 0 and panel and hero.visible,partner,lesson_width)
 	split_shield.tint(Color("#ffafc3"),4)
 	if split and shield > 0 and is_instance_valid(story.lini):
 		split_shield.update_guard(story.lini.position,partner_direction(),true)
@@ -1290,9 +1288,7 @@ func enemy_cut(f, dt: float):
 		var damage: float = maximum*.76 if king else f.attack_damage()
 		if shield_covers(f.body.position):
 			absorb_hit(f.body.position,king,f,damage)
-		elif not king and try_auto_guard(f,contact[1]):
-			pass
-		else:
+		elif king or not try_auto_guard(f,contact[0]):
 			effects.mark(contact[0],delta.normalized())
 			receive_damage(damage,king,f.body.position)
 		return
@@ -1314,17 +1310,14 @@ func enemy_cut(f, dt: float):
 func try_auto_guard(f, at: Vector3) -> bool:
 	if shield > 0 or shield_debt > 0 or armoury.shield_equipped != 5 or home.intangible(): return false
 	if not f.auto_guard_attempt or f.kind not in armoury.shield_targets: return false
+	f.auto_guard_attempt = false
 	shield_partial += 1
 	if shield_partial == 3:
 		shield_partial = 0
 		if stored_shields > 0: stored_shields -= 1
 		else: shield_debt = 1
 	f.hurt = armoury.shield_power()
-	auto_shield.tint(Color("#8cddff"),5)
-	auto_shield.update_guard(hero.position,hero.position.direction_to(f.body.position),true)
-	auto_shield.position = at
-	auto_shield.scale = Vector3.ONE*.28
-	auto_shield_left = .22
+	shield_fx.automatic_block(at,hero.position.direction_to(f.body.position))
 	audio.play("parry")
 	message("Automatic block · %d/3" % shield_partial if shield_debt == 0 else "Shield owed · 1")
 	return true
@@ -1589,7 +1582,6 @@ func recenter_world():
 		camera.position -= offset
 		if frost_shield.visible: frost_shield.position -= offset
 		if split_shield.visible: split_shield.position -= offset
-		if auto_shield.visible: auto_shield.position -= offset
 		last_seen -= offset
 		for f in foes: f.body.position -= offset
 		pistol.rebase(offset)
@@ -1615,9 +1607,6 @@ func tick_run(dir: Vector3, dt: float):
 		if home.stage in ["counter","lesson"]: dir *= .65
 	shield_fx.tick(dt)
 	smoke_left = maxf(0.,smoke_left-dt)
-	auto_shield_left = maxf(0.,auto_shield_left-dt)
-	if auto_shield_left == 0.: auto_shield.hide()
-	else: auto_shield.scale = Vector3.ONE * (.28 * smoothstep(0.,.13,auto_shield_left))
 	if shield > 0:
 		shield_left -= dt
 		if shield_left <= 1e-09:

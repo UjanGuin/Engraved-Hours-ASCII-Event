@@ -16,7 +16,9 @@ var knife: Node3D
 var embracing := false
 var from_size := 0.
 var block_direction := Vector3.ZERO
-var block_start := Vector3.ZERO
+var panel_center := Vector3.ZERO
+var panel_width := 0.
+var contact_phase := .33
 var flank_at := Vector3.INF
 var sparks: MultiMeshInstance3D
 
@@ -177,24 +179,37 @@ func arrival(t: float, dt: float):
 		controls("first")
 
 func prepare_block():
-	# Freeze the shield facing when it rises, even as Lini turns to cast.
-	block_start = h.first.body.position
-	var middle: Vector3 = (g.hero.position+s.lini.position)*.5
-	block_direction = middle.direction_to(block_start).slide(Vector3.UP).normalized()
+	# Place the glass between the attacker and the closest point of the pair.
+	var soldier: Vector3 = h.first.body.position
+	var nearest := Geometry3D.get_closest_point_to_segment(soldier,g.hero.position,s.lini.position)
+	block_direction = nearest.direction_to(soldier)
+	if block_direction.is_zero_approx(): block_direction = -h.first.body.basis.z.normalized()
+	var side := Vector3.UP.cross(block_direction)
+	var gap := nearest.distance_to(soldier)
+	var clearance := clampf(gap*.35,.35,.65)
+	# Leave space along the glass for the outward arc of the light soldier's blade.
+	var left := minf((g.hero.position-nearest).dot(side),(s.lini.position-nearest).dot(side)) - .56
+	var right := maxf(2.5,maxf((g.hero.position-nearest).dot(side),(s.lini.position-nearest).dot(side)) + .56)
+	panel_center = nearest + block_direction*clearance + side*(left+right)*.5
+	panel_width = right-left
 	h.first.velocity = Vector3.ZERO
 	g.Cut.reset(h.first.body)
 
 func guard_normal() -> Vector3:
-	if not block_direction.is_zero_approx(): return block_direction
-	return s.right*.8 - s.forward*.6
+	return block_direction
 
-func guard_target() -> Vector3:
-	var n := guard_normal()
-	var side := Vector3.UP.cross(n)
-	var lateral := clampf(h.barrier_offset.dot(side),-g.FrostShield.PARTNER_REACH,g.FrostShield.PARTNER_REACH)
-	var panel: Vector3 = g.hero.position + side*lateral*.5 + n*g.FrostShield.LESSON_OFFSET
-	# Light soldier's tip at phase .33, relative to his feet.
-	return panel + (n*2.71 - side*.39)*h.first.body.scale.x
+func find_contact():
+	# Stop the swing at the first intersection with the curved pane.
+	var panel = g.frost_shield
+	var low := .0
+	var high := .33
+	for i in 15:
+		var phase := (low+high)*.5
+		g.Cut.enemy_pose(h.first,phase)
+		var tip: Vector3 = panel.to_local(g.sword_tip(h.first.weapon()))
+		if tip.z > panel.surface_depth(tip.x*panel.scale.x): low = phase
+		else: high = phase
+	contact_phase = high
 
 const LUNGE_PERIOD := 2.4
 const LAST_BLOCK := 5.42
@@ -262,25 +277,28 @@ func counter(t: float, dt: float):
 			if h.shield_queued: h.raise_barrier()
 
 func block_at(t: float, contact_time: float):
-	var phase := clampf(.33+(t-contact_time)*2.6,-1.,1.)
+	var phase := clampf(contact_phase+(t-contact_time)*2.6,-1.,contact_phase)
 	g.Cut.enemy_pose(h.first,phase)
 	if t >= contact_time:
-		g.Cut.enemy_pose(h.first,.33)
 		g.absorb_hit(g.sword_tip(h.first.weapon()))
 		hit += 1
 
 func barrier(t: float, dt: float):
 	var enemy = h.first
 	var normal := guard_normal()
-	# The panel pushes the soldier clear once. His feet stay planted
-	# through all four blocks instead of retreating after each swing.
 	if t < .8:
-		enemy.body.position = block_start.lerp(guard_target(),smoothstep(0.,.6,t))
-		g.face(enemy.body,-normal,dt)
+		# Only close excess distance when the player queued the shield while running.
+		var gap: float = (enemy.body.position-panel_center).dot(normal)
+		if gap > 1.86:
+			g.footwork(enemy,-normal*gap,1.84,5.,dt)
+		else:
+			enemy.velocity = Vector3.ZERO
+			g.face(enemy.body,-normal,dt)
 		g.face(g.hero,normal,dt*.55)
 		s.lini.body.rotation.x = move_toward(s.lini.body.rotation.x,0.,dt)
 		return
 	g.face(enemy.body,-normal,1.)
+	if t-dt < .8: find_contact()
 	block_at(t,1.38)
 	if hit == 1:
 		g.facing = (s.forward + s.right * .82).normalized()
@@ -297,7 +315,7 @@ func casting_guard(t: float):
 	# with the final spark disappearing from the blade.
 	var previous := (hit-1)*LAST_BLOCK/3.
 	if t-previous < .26:
-		g.Cut.enemy_pose(h.first,minf(1.,.33+(t-previous)*2.6))
+		g.Cut.enemy_pose(h.first,lerpf(contact_phase,-1.,smoothstep(0.,.26,t-previous)))
 	elif hit < 4:
 		block_at(t,hit*LAST_BLOCK/3.)
 	else:

@@ -26,7 +26,6 @@ var defence := 0.
 var interrupt := 0.
 var defenders := 0
 var shield_queued := false
-var barrier_offset := Vector3.ZERO
 var pending_click := 0.
 var click_at := Vector2.ZERO
 var wards := 2
@@ -235,7 +234,6 @@ func raise_barrier():
 	shield_queued = false
 	if g.pistol.equipped: weapon = "Pistol"
 	elif weapon != "Knife" or g.swing > 0.: weapon = "Sword"
-	barrier_offset = story.lini.position - g.hero.position
 	scenes.prepare_block()
 	g.stored_shields -= 1
 	g.shield = 4

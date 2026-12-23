@@ -5,7 +5,6 @@ const PANEL_HEIGHT := 1.88
 const SHARED_WIDTH := 1.90
 const PARTNER_REACH := 2.6
 const FRONT_OFFSET := .86
-const LESSON_OFFSET := 1.95
 const FRONT_DOT := .62
 const ARC_RATIO := .075
 var arc_depth := 0.
@@ -50,7 +49,7 @@ func add_rim(at: Vector3, size: Vector3, material: Material):
 	if at.x != 0.: uprights.append(bar)
 
 func update_guard(hero_position: Vector3, direction: Vector3, active: bool,
-		partner := Vector3.INF, lesson := false):
+		partner := Vector3.INF, lesson_width := 0.):
 	var starting := active and not visible
 	visible = active
 	if not active or direction.is_zero_approx(): return
@@ -62,12 +61,13 @@ func update_guard(hero_position: Vector3, direction: Vector3, active: bool,
 		var lateral := clampf((partner-hero_position).dot(side),-PARTNER_REACH,PARTNER_REACH)
 		centre += side * lateral * .5
 		width = maxf(SHARED_WIDTH,PANEL_WIDTH + absf(lateral))
-	var distance := LESSON_OFFSET if lesson else FRONT_OFFSET
+	if lesson_width > 0.: width = lesson_width
+	var distance := 0. if lesson_width > 0. else FRONT_OFFSET
 	position = centre + direction * distance + Vector3.UP * 1.07
 	rotation.y = atan2(direction.x, direction.z)
 	if not is_equal_approx(width,PANEL_WIDTH * scale.x):
 		scale.x = width/PANEL_WIDTH
-		arc_depth = width * ARC_RATIO if partner.is_finite() else 0.
+		arc_depth = width * ARC_RATIO if partner.is_finite() or lesson_width > 0. else 0.
 		for ink in [glass_ink,rail_ink]:
 			ink.set_shader_parameter("half_width",width*.5)
 			ink.set_shader_parameter("arc_depth",arc_depth)
