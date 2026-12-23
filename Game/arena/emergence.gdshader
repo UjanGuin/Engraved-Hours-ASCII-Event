@@ -14,10 +14,14 @@ void vertex() {
 		VERTEX = vec3(VERTEX.x, .008, VERTEX.y) * 2.8;
 		opacity = smoothstep(0., .12, rise) * (1. - smoothstep(.58, 1., rise));
 	} else {
-		float t = clamp((rise - .32 * fract(id * .618)) * 1.55, 0., 1.);
-		float radius = (.34 + fract(id * .73)) * t;
+		// Dirt is displaced at the lip by the wrists, then by the push off.
+		bool late = id > 46.;
+		float launch = (late ? .53 : .19) + .16 * fract(id * .618);
+		float t = clamp((rise-launch) / (late ? .30 : .39), 0., 1.);
+		float radius = .23 + (.38 + .68*fract(id * .73)) * t;
 		vec3 point = vec3(cos(id * 2.4) * radius,
-			(2. + 3.2 * fract(id * .137)) * t * (1. - t), sin(id * 2.4) * radius);
+			(1.15 + 1.7 * fract(id * .137)) * t * (1. - t), sin(id * 2.4) * radius);
+		if (late) point += vec3(mod(id, 2.) < 1. ? -.42 : .42, 0., -.32);
 		vec4 position = MODELVIEW_MATRIX * vec4(point, 1.);
 		MODELVIEW_MATRIX = mat4(1.);
 		MODELVIEW_MATRIX[3] = position;

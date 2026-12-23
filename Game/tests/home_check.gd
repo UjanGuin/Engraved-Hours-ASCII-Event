@@ -115,10 +115,17 @@ func run(t, game):
 		var edge: float = panel.PANEL_WIDTH * panel.scale.x * .5
 		check(is_zero_approx(panel.surface_depth(0.)) and panel.surface_depth(edge) < 0. and is_equal_approx(panel.surface_depth(-edge),panel.uprights[0].position.z),"curved glass meets both rails")
 		for i in 4:
+			var protected_walk := true
 			for frame in 260:
 				if h.scenes.hit > i: break
+				for actor: Node3D in [g.hero,g.story.lini]:
+					var local: Vector3 = panel.to_local(actor.position)
+					var x: float = local.x*panel.scale.x
+					if absf(x)+.42 > edge or local.z+.42 > panel.surface_depth(x): protected_walk = false
+				if panel.overlaps_body(first.body.position,.4): protected_walk = false
 				h.scene_tick(1./120.)
 				if i == 0 and frame == 35: check(first.body.position.is_equal_approx(planted),"no glide as the first shield rises")
+			check(protected_walk,"pair stays behind the curved glass throughout block %d, sword %d" % [i,sword])
 			check(h.scenes.hit == i+1 and g.shield == 3-i and h.stage == "awaken","casting block %d" % i)
 			check(first.body.position.is_equal_approx(planted),"soldier planted throughout barrier")
 			if i < 3:
@@ -180,6 +187,10 @@ func run(t, game):
 		verify_ally()
 		verify_gate()
 		verify_spacing(difficulty)
+	verify_walk_heading()
+	verify_emergence()
+	verify_towers()
+	verify_panes()
 	verify_blessings()
 	verify_kneeling()
 	verify_route()
@@ -193,6 +204,143 @@ func run(t, game):
 	g.activate_shield()
 	check(g.frost_shield.visible and g.frost_shield.scale.is_equal_approx(Vector3.ONE) and g.frost_shield.arc_depth == 0.,"original flat panel after returning to practice")
 	g.title_screen()
+
+func verify_emergence():
+	travel(1)
+	for kind in 9:
+		var f = g.add_foe(kind,g.hero.position+g.story.right*4.)
+		var torso: Node3D = f.body.get_node("Body")
+		f.rise(.64)
+		var planted := true
+		var hands := []
+		for limb in f.climb.limbs:
+			var grip: Vector3 = torso.transform*(limb.arm.transform*f.Climb.GRIP)
+			hands.append(grip)
+			if absf(grip.y-.108) > .001: planted = false
+		var height: float = (torso.transform*f.Climb.SHOULDER).y
+		for frame in 30:
+			f.rise(1./120.)
+			for i in 2:
+				var arm: Node3D = f.climb.limbs[i].arm
+				var grip: Vector3 = torso.transform*(arm.transform*f.Climb.GRIP)
+				if grip.distance_to(hands[i]) > .002: planted = false
+		check(planted and (torso.transform*f.Climb.SHOULDER).y > height+.2,"soldier %d pushes up with planted hands" % kind)
+		f.rise(.61)
+		check(f.climb == null and torso.transform.is_equal_approx(Transform3D.IDENTITY) and torso.get_node("LegL").visible and f.weapon().is_visible_in_tree(),"soldier %d restores combat pose after 1.5s" % kind)
+		g.clean_foes()
+
+func verify_towers():
+	travel(1)
+	g.story.lini.position = g.hero.position
+	var foe = g.add_foe(F.LIGHT,g.hero.position+g.story.right*5.)
+	foe.rise(2.)
+	var full: float = g.maximum
+	for i in Home.TOWERS.size():
+		var centre: Vector3 = g.story.local(h.tower_site(i))
+		g.hero.position = centre+g.story.forward*4.
+		g.power = full
+		h.tick_towers(1.)
+		check(h.tower.visible and h.tower.position.is_equal_approx(centre) and g.power == full and not g.story.draining,"tower %d safe outside range" % i)
+		g.hero.position = centre+g.story.forward*3.2
+		g.story.lini.position = centre+g.story.right*2.
+		foe.body.position = centre-g.story.right*2.
+		h.tick_towers(1.)
+		check(absf(g.power-full*.95) < .01 and ally.hp == 100. and foe.power == foe.maximum,"tower %d drains only the player" % i)
+		g.hero.position = centre+g.story.forward*2.
+		g.facing = -g.story.forward
+		g.shield = 4
+		g.update_shield_view()
+		for frame in 120: h.tick_towers(1./120.)
+		check(absf(g.power-full*.87) < .02 and g.shield == 4 and g.story.draining,"tower %d bypasses a facing shield continuously" % i)
+		g.clear_shield()
+		g.move_fighter(g.hero,-g.story.forward*5.)
+		check((g.hero.position-centre).dot(g.story.forward) > Home.Tower.RADIUS,"solid tower base")
+		g.hidden_now = true
+		var hp: float = g.power
+		h.tick_towers(1.)
+		check(not g.story.draining and g.power == hp,"camouflage stops tower exposure")
+		g.hidden_now = false
+	g.hero.position = g.story.local(Home.GATE)
+	h.tick_towers(.1)
+	check(not h.tower.visible and not g.story.draining,"tower stays out of the final gate fight")
+
+func verify_walk_heading():
+	for rate in [30,60,120,240]:
+		travel(1)
+		var lini: Node3D = g.story.lini
+		var toward: Vector3 = g.story.right
+		lini.position = g.hero.position-toward*5.
+		g.face(lini,-toward,1.)
+		var dt: float = 1./rate
+		var aligned := true
+		var steady_steps := 0
+		for i in rate:
+			var before := lini.position
+			ally.tick(dt)
+			var step := lini.position-before
+			if step.length() < 2.5*dt: continue
+			steady_steps += 1
+			if -lini.basis.z.normalized().dot(step.normalized()) < .75: aligned = false
+		check(aligned and steady_steps > rate/5.,"Lini turns into a run at %d Hz" % rate)
+		var mark: Vector3 = lini.position+g.story.forward*2.
+		for i in ceili(rate*.35):
+			g.story.walk_to(lini,mark,dt,-g.story.forward)
+		check(-lini.basis.z.normalized().dot(g.story.forward) > .98,"scripted steps face travel before idle at %d Hz" % rate)
+
+func verify_panes():
+	travel(1)
+	var saved: int = g.armoury.shield_equipped
+	g.armoury.shield_equipped = -1
+	var front: Vector3 = -g.story.forward
+	var side := Vector3.UP.cross(front)
+	var origin: Vector3 = g.hero.position
+	var lini: Node3D = g.story.lini
+	lini.position = origin+side*1.6+front*.55
+	g.facing = front
+	g.shield = 4
+	g.update_shield_view()
+	var pane = g.frost_shield
+	check(not pane.overlaps_body(lini.position,.42),"shared glass leaves room for Lini's shoulders")
+	var foe = g.add_foe(F.LIGHT,origin+front*4.+side*.8)
+	foe.rise(2.)
+	g.move_fighter(foe.body,-front*8.)
+	check((foe.body.position-pane.position).dot(front) > .4,"a fast soldier cannot cross the curved panel")
+	check(not g.body_fits(foe.body,pane.position.slide(Vector3.UP)),"no emergence in the glass")
+	foe.body.position = origin+front*4.+side*3.
+	g.move_fighter(foe.body,-front*8.)
+	check((foe.body.position-origin).dot(front) < -2.,"a soldier can go around the end")
+	lini.position = origin+side*.8-front*1.5
+	g.move_fighter(lini,front*6.)
+	check((lini.position-pane.position).dot(front) < -.4,"Lini cannot walk out through the shared shield")
+	lini.position = origin-front*2.
+	foe.body.position = origin+front*3.
+	g.update_shield_view()
+	g.move_fighter(g.hero,front*4.)
+	g.update_shield_view()
+	check((foe.body.position-g.hero.position).dot(front) > 1.25,"a carried shield stops before sweeping through a soldier")
+	g.hero.position = origin
+	lini.position = origin-side*2.
+	g.armoury.shield_equipped = 4
+	foe.targeting_lini = true
+	foe.body.position = lini.position+front*3.
+	g.update_shield_view()
+	g.move_fighter(foe.body,-front*6.)
+	check((foe.body.position-g.split_shield.position).dot(front) > .4,"Splitglass protects Lini's side")
+	g.clear_shield()
+	g.move_fighter(foe.body,-front*6.)
+	check(foe.body.position.distance_to(lini.position) < 1.1,"broken panes leave no collision behind")
+	foe.body.position = origin+front*1.06
+	var planted: Vector3 = foe.body.position
+	g.shield = 4
+	g.update_shield_view()
+	check(foe.body.position == planted and not pane.overlaps_body(planted,g.BODY_RADIUS*foe.body.scale.x),"raising a pane in close quarters leaves the soldier planted")
+	foe.body.position = origin+front*3.+side*.53
+	g.update_shield_view()
+	g.move_fighter(foe.body,-front*6.)
+	check((foe.body.position-pane.position).dot(front) > .4,"a fast strike cannot cross the outer rail")
+	g.clear_shield()
+	g.armoury.shield_equipped = saved
+	g.clean_foes()
 
 func verify_spacing(difficulty: int):
 	travel(difficulty)
@@ -320,33 +468,59 @@ func verify_ally():
 func verify_gate():
 	g.hero.position = g.story.local(Home.GATE + Vector2(0,3.9))
 	g.story.lini.position = g.hero.position+g.story.forward
+	var previous = g.add_foe(F.LIGHT,g.hero.position+g.story.forward*8.)
+	previous.rise(2.)
+	previous.power = 13.
+	previous.quiet = 2.
 	h.checkpoint_index = 4
 	runner.advance(1.2)
 	check(h.stage == "defend" and ally.channeling and g.story.gate_push == 0.,"gate shut, Lini channeling")
+	check(g.foes == [previous] and previous.power == 13. and not h.ambush_sent and h.defence == 0.,"travel soldier survives at the gate and delays ambush")
+	g.hit_foe(previous,100.,Vector3.ZERO)
+	h.tick_defence(.01)
+	var limit := 4 if g.hard_mode else 3
+	var hunters: int = g.foes.filter(func(f): return f.kind == F.HUNTER).size()
+	var scouts: int = g.foes.filter(func(f): return f.kind == F.SCOUT).size()
+	check(h.ambush_sent and hunters == 3 and scouts == limit and g.foes.size() == hunters+scouts,"one simultaneous Hunter and Shadow Scout ambush")
+	var planted: Vector3 = g.story.lini.position
+	for frame in 60: ally.tick(1./120.)
+	check(planted.is_equal_approx(g.story.lini.position) and ally.channeling,"Lini stands still while opening the gate")
 	g.coins = 100
 	g.stored_shields = 2
-	for ward in 2:
-		runner.click(MOUSE_BUTTON_RIGHT)
-		runner.click(MOUSE_BUTTON_RIGHT)
-		check(g.shield == 0 and h.ward_hits == 5 and g.stored_shields == 2 and g.coins == 50-ward*50,"double click buys only companion shield")
-		for i in 5: ally.damage(100.,g.hero.position)
-		check(h.ward_hits == 0 and ally.hp == 100.,"ward absorbs five attacks")
 	runner.click(MOUSE_BUTTON_RIGHT)
-	h.tick_defence(.34)
-	check(g.shield == 4 and g.stored_shields == 1,"single click personal shield")
+	check(g.shield == 4 and g.stored_shields == 1,"instant personal shield at the gate")
+	runner.click(MOUSE_BUTTON_RIGHT)
+	check(g.stored_shields == 1 and g.coins == 100,"double click never buys an extra shield")
 	g.clear_shield()
 	ally.damage(2.,g.hero.position)
 	var before: float = h.defence
+	h.elapsed += 1.99
 	h.tick_defence(1.99)
-	check(h.defence == before and h.interrupt > 0. and not ally.last_prayer(),"gate interrupt without progress loss")
-	for i in 60:
+	check(ally.hp == 98. and h.defence == before and h.interrupt > 0. and not ally.last_prayer(),"unshielded damage interrupts opening without progress loss")
+	check(g.foes.size() == hunters+scouts and h.defenders == 0,"no reinforcements on top of the ambush")
+	g.clean_foes()
+	for i in 9:
 		h.elapsed += 1.
 		h.tick_defence(1.)
-	check(g.foes.map(func(f): return f.kind) == Home.WAVE and h.defence == h.hold_time and h.stage == "defend","five iron guards and one healer must be cleared")
+	check(g.foes.map(func(f): return f.kind) == Home.WAVE.slice(0,limit),"gate cap includes emerging soldiers")
+	var bounded := true
+	for i in 8:
+		var guard = g.foes.front()
+		g.retire_foe(guard)
+		g.foes.erase(guard)
+		h.elapsed += 2.
+		h.tick_defence(2.)
+		var healers: int = g.foes.filter(func(f): return f.kind == F.HEALER).size()
+		if g.foes.size() != limit or healers > 1: bounded = false
+	check(bounded and h.defenders == limit+8,"gate refills past six soldiers without stacking healers")
+	h.elapsed += h.hold_time
+	h.tick_defence(h.hold_time)
+	check(h.defence == h.hold_time and h.stage == "defend" and g.foes.size() == limit,"clear remaining guards after opening finishes")
 	g.clean_foes()
 	g.hero.position = g.story.lini.position + g.story.forward * 4.
-	h.tick_defence(.01)
-	check(h.stage == "defend","no solo escape")
+	h.elapsed += 5.
+	h.tick_defence(5.)
+	check(h.stage == "defend" and g.foes.is_empty(),"no new attackers at 100% and no solo escape")
 	g.hero.position = g.story.lini.position + g.story.right
 	h.tick_defence(.01)
 	check(h.stage == "escape","escape together")
@@ -476,6 +650,20 @@ func verify_saves():
 	h.fail()
 	scene(2.4)
 	check(h.stage == "travel" and g.coins == 25 and h.has_checkpoint,"restore paid checkpoint")
+	check(g.perfect.returns_left == 2 and g.checkpoint.returns_left == 2,"first failure uses one revival")
+	h.snapshot()
+	g.continue_home()
+	check(g.perfect.returns_left == 2,"another flag and continuing preserve the revival count")
+	for remaining in [1,0]:
+		h.fail()
+		scene(2.4)
+		check(h.stage == "travel" and g.perfect.returns_left == remaining and h.has_checkpoint == (remaining > 0),"revivals remaining %d" % remaining)
+	g.hero.position = g.story.local(Home.GATE + Vector2(0.,Home.DISTANCE*.5))
+	h.tick(.01)
+	check(g.perfect.markers.is_empty(),"no paid flags after the last revival")
+	h.fail()
+	scene(2.4)
+	check(g.mode == "title" and g.checkpoint.is_empty(),"fourth failure ends the run")
 	travel(1)
 	g.coins = 81
 	g.pistol.owned = true
@@ -503,6 +691,11 @@ func verify_saves():
 	check(g.coins == 81 and g.pistol.ammo == 9 and g.knives.count == 2 and g.stored_shields == 3,"restore inventory")
 	check(not ally.prayer and ally.cooldowns[0] == 19.,"restore blessing cooldowns")
 	var invalid: Dictionary = g.checkpoint.duplicate(true)
+	invalid.erase("returns_left")
+	check(Home.valid_save(invalid),"older checkpoint without a revival count")
+	invalid.returns_left = 4
+	check(not Home.valid_save(invalid),"reject excessive revivals")
+	invalid = g.checkpoint.duplicate(true)
 	invalid.cooldowns = [NAN]
 	check(not Home.valid_save(invalid) and not Home.valid_save({}),"ignore corrupt records")
 	invalid = g.checkpoint.duplicate(true)

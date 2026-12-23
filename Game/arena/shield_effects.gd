@@ -71,12 +71,12 @@ func draw_block(hud, g, block: Dictionary):
 			ice.a = opacity
 			hud.draw_char(hud.mono,at+Vector2(-3.,3.),glyph,11,ice)
 
-func impact(g, source, shattered: bool, ward := false):
+func impact(g, source, shattered: bool):
 	if not shattered: return
-	var centre: Vector3 = g.story.lini.position if ward else g.hero.position
+	var centre: Vector3 = g.hero.position
 	var ray: Vector3 = centre.direction_to(source) if source != null else g.facing
 	var at := centre + ray * .82 + Vector3.UP*1.23
-	if g.frost_shield.visible and not ward:
+	if g.frost_shield.visible:
 		at = g.frost_shield.impact_point(source if source != null else centre)
 	impacts.append({"at":at,"age":0.})
 

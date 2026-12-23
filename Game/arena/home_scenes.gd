@@ -18,6 +18,7 @@ var from_size := 0.
 var block_direction := Vector3.ZERO
 var panel_center := Vector3.ZERO
 var panel_width := 0.
+var cast_turn := 0.
 var contact_phase := .33
 var flank_at := Vector3.INF
 var sparks: MultiMeshInstance3D
@@ -77,9 +78,7 @@ func tick(dt: float):
 				controls("travel")
 				g.spawn_in = 1.
 		"failed":
-			if t >= 2.2:
-				if h.has_checkpoint: g.continue_home()
-				else: g.finish_run()
+			if t >= 2.2: h.retry_checkpoint()
 		"escape": escape(t,dt)
 
 func arrival(t: float, dt: float):
@@ -152,8 +151,6 @@ func arrival(t: float, dt: float):
 		g.audio.play("fire",.76)
 	if h.first != null:
 		h.first.rise(dt)
-		var body: Node3D = h.first.body.get_node("Body")
-		body.rotation.x = -.38 * (1.-smoothstep(4.84,5.64,t))
 		h.first.eyes.visible = t >= 5.6
 		if t >= 5.6 and hit == 0:
 			hit = 1
@@ -172,26 +169,53 @@ func arrival(t: float, dt: float):
 	g.camera.h_offset = sin(t*57.)*.064*quake
 	g.camera.v_offset = sin(t*88.)*.075*quake
 	if t > 6.6:
-		s.walk_to(s.lini,g.hero.position + s.forward*1.28 + s.right*1.13,dt)
-		g.face(s.lini,-s.forward,dt)
+		s.walk_to(s.lini,g.hero.position + s.forward*1.28 + s.right*1.13,dt,-s.forward)
 	if t >= 8.25:
 		hit = 0
 		controls("first")
 
+func cast_position() -> Vector3:
+	return g.hero.position + (s.right*1.29 + s.forward*.43).rotated(Vector3.UP,cast_turn)
+
 func prepare_block():
-	# Place the glass between the attacker and the closest point of the pair.
+	# Protect the whole walk to the sword. The closest edge of the triangle
+	# gives a separating plane for both characters and the casting position.
 	var soldier: Vector3 = h.first.body.position
-	var nearest := Geometry3D.get_closest_point_to_segment(soldier,g.hero.position,s.lini.position)
+	var hero: Vector3 = g.hero.position
+	var lini: Vector3 = s.lini.position
+	var nearest := Geometry3D.get_closest_point_to_segment(soldier,hero,lini)
+	cast_turn = 0.
+	var approach := cast_position()
+	for endpoint in [hero,lini]:
+		var point := Geometry3D.get_closest_point_to_segment(soldier,endpoint,approach)
+		if point.distance_squared_to(soldier) < nearest.distance_squared_to(soldier): nearest = point
+	# If the player ran around the soldier, present the sword on Lini's
+	# current side instead of asking her to cross the soldier's position.
+	var needs_turn := nearest.distance_to(soldier) < 1.15
+	for point: Vector3 in [hero,lini,approach]:
+		if (point-nearest).dot(soldier-nearest) > .001: needs_turn = true
+	if needs_turn:
+		cast_turn = (approach-hero).signed_angle_to(lini-hero,Vector3.UP)
+		approach = cast_position()
+		nearest = Geometry3D.get_closest_point_to_segment(soldier,hero,lini)
 	block_direction = nearest.direction_to(soldier)
 	if block_direction.is_zero_approx(): block_direction = -h.first.body.basis.z.normalized()
 	var side := Vector3.UP.cross(block_direction)
 	var gap := nearest.distance_to(soldier)
-	var clearance := clampf(gap*.35,.35,.65)
-	# Leave space along the glass for the outward arc of the light soldier's blade.
-	var left := minf((g.hero.position-nearest).dot(side),(s.lini.position-nearest).dot(side)) - .56
-	var right := maxf(2.5,maxf((g.hero.position-nearest).dot(side),(s.lini.position-nearest).dot(side)) + .56)
-	panel_center = nearest + block_direction*clearance + side*(left+right)*.5
+	var left := 0.
+	var right := 2.5 # Leave room for the outward sweep of the soldier's blade.
+	for point: Vector3 in [hero,lini,approach]:
+		var lateral := (point-nearest).dot(side)
+		left = minf(left,lateral-.92)
+		right = maxf(right,lateral+.92)
 	panel_width = right-left
+	var centre := nearest + side*(left+right)*.5
+	var clearance := .0
+	for point: Vector3 in [hero,lini,approach]:
+		var x := (point-centre).dot(side)
+		var depth: float = g.FrostShield.arc_surface(x,panel_width*.5,panel_width*g.FrostShield.ARC_RATIO)
+		clearance = maxf(clearance,(point-centre).dot(block_direction)+.75-depth)
+	panel_center = centre + block_direction*minf(clearance,gap*.56)
 	h.first.velocity = Vector3.ZERO
 	g.Cut.reset(h.first.body)
 
@@ -301,7 +325,7 @@ func barrier(t: float, dt: float):
 	if t-dt < .8: find_contact()
 	block_at(t,1.38)
 	if hit == 1:
-		g.facing = (s.forward + s.right * .82).normalized()
+		g.facing = (s.forward + s.right * .82).normalized().rotated(Vector3.UP,cast_turn)
 		h.set_stage("awaken",true)
 		if h.weapon == "Knife":
 			knife = g.knives.knife_model(g.pistol.arm)
@@ -374,7 +398,7 @@ func awaken(t: float, dt: float):
 	var weapon: Node3D = knife if is_instance_valid(knife) else (g.pistol.held if g.pistol.equipped else g.pistol.sword)
 	if weapon == g.pistol.sword:
 		g.skin.bless(smoothstep(2.1,4.5,t))
-		var upright: Vector3 = Vector3.UP + s.forward*.7 + s.right*.06
+		var upright: Vector3 = Vector3.UP + (s.forward*.7 + s.right*.06).rotated(Vector3.UP,cast_turn)
 		var local := (hand.global_basis.inverse() * upright).normalized()
 		var rest := Quaternion(Vector3.UP,g.Cut.REST_BLADE.normalized())
 		weapon.quaternion = rest.slerp(Quaternion(Vector3.UP,local),present)
@@ -382,17 +406,14 @@ func awaken(t: float, dt: float):
 	tip = weapon.to_global(Vector3.UP*1.83 if weapon == g.pistol.sword else Vector3.FORWARD*.36)
 	var point := contact.lerp(tip,.15)
 	if t < 5.5:
-		var approach: Vector3 = g.hero.position + s.right*1.29 + s.forward*.43
-		s.walk_to(s.lini,approach,dt)
-		g.face(s.lini,point.slide(Vector3.UP)-s.lini.position,dt)
+		s.walk_to(s.lini,cast_position(),dt,point.slide(Vector3.UP)-s.lini.position)
 		h.ally.reach(point,dt)
 	else:
 		# Clear the player's silhouette as the flash fades and control returns.
 		var turn := smoothstep(5.5,6.79,t)
-		var arc := lerpf(.32,2.50,turn)
+		var arc := lerpf(.32+cast_turn,2.50,turn)
 		var cover: Vector3 = s.right*cos(arc) + s.forward*sin(arc)
-		s.walk_to(s.lini,g.hero.position + cover*lerpf(1.36,1.46,turn),dt)
-		g.face(s.lini,h.first.body.position-s.lini.position,dt)
+		s.walk_to(s.lini,g.hero.position + cover*lerpf(1.36,1.46,turn),dt,h.first.body.position-s.lini.position)
 		g.facing = g.hero.position.direction_to(h.first.body.position)
 		g.face(g.hero,g.facing,dt*.25)
 		h.ally.relax(dt)
@@ -439,7 +460,7 @@ func escape(t: float, dt: float):
 	var past := smoothstep(6.,12.,t)*10.
 	var couple: Vector3 = embrace - s.forward*past
 	var spacing := .44 + .31*smoothstep(4.,6.,t)
-	s.walk_to(s.lini,couple + s.right*spacing,dt)
+	s.walk_to(s.lini,couple + s.right*spacing,dt,-s.forward)
 	s.walk_to(g.hero,couple - s.right*spacing,dt)
 	var embrace_weight := smoothstep(.46,1.4,t)*(1.-smoothstep(3.6,5.5,t))
 	s.lini.body.rotation.x = .18*embrace_weight
@@ -447,7 +468,6 @@ func escape(t: float, dt: float):
 	var arm: Node3D = g.hero.get_node("Body/OffArm")
 	arm.rotation.x = 1.1*embrace_weight
 	arm.rotation.z = -.72*embrace_weight
-	g.face(s.lini,-s.forward,dt)
 	g.face(g.hero,-s.forward,dt)
 	g.coat.update_motion(-s.forward*minf(2.5,past),t,dt)
 	var rise := smoothstep(4.,14.,t)

@@ -67,10 +67,6 @@ func world(hud,g):
 	for f in g.foes:
 		if f.emerging > 0.:
 			edge_pointer(hud,g.screen_pos(f.body.position),Color(RED,.42+.4*sin(f.emerging*14.)))
-	if h.stage == "defend":
-		for i in h.wards:
-			var p: Vector2 = g.screen_pos(g.story.local(h.exit_at + Vector2((i*2.-1.)*2.,.6))+Vector3.UP*1.35)
-			hud.draw_colored_polygon(PackedVector2Array([p+Vector2(-12,-12),p+Vector2(12,-12),p+Vector2(10,5),p+Vector2(0,14),p+Vector2(-10,5)]),Color("#76c8e1ba"))
 
 func scene(hud,g):
 	var h = g.home
@@ -118,11 +114,12 @@ func status(hud,g):
 	if not g.perfect_mode and h.stage == "travel":
 		hud.words(Vector2(hud.size.x-219,177),"M  Map  ·  %d left" % maxi(0,2-g.map_looks),15,GOLD)
 	if h.stage == "defend":
-		hud.draw_rect(Rect2(x-202,74,404,110),DARK)
-		line(hud,"PROTECT LINI",99,17,GOLD)
-		line(hud,"Opening the gate   %d%%" % int(100.*h.defence/h.hold_time),125,18,PALE)
+		hud.draw_rect(Rect2(x-202,74,404,80),DARK)
+		line(hud,"CLEAR THE GATE" if h.defence >= h.hold_time and not g.foes.is_empty() else "PROTECT LINI",99,17,GOLD)
+		var progress := "Opening the gate   %d%%" % int(100.*h.defence/h.hold_time)
+		if not h.ambush_sent: progress = "Defeat the remaining soldiers" if not g.foes.is_empty() else "Get ready"
+		line(hud,progress,125,18,PALE)
 		hud.bar(Vector2(x-169,135),338,h.defence/h.hold_time,GOLD)
-		line(hud,"Double right-click  ·  50 coins  ·  %d left" % h.wards if h.ward_hits == 0 else "Lini's shield  ·  %d hits" % h.ward_hits,167,15,MINT)
 	if l.down():
 		vignette(hud)
 		line(hud,"LINI HAS FALLEN",hud.size.y*.74,29,RED,true)

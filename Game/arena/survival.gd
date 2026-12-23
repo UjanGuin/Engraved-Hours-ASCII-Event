@@ -759,6 +759,10 @@ func add_foe(kind: int, p: Vector3, scale_override := 0.0):
 
 func body_fits(actor: Node3D, p: Vector3) -> bool:
 	if home.active and p.distance_squared_to(story.lini.position) < 1.6: return false
+	if home.active and home.tower and home.tower.visible and p.distance_to(home.tower.position) < home.Tower.RADIUS+BODY_RADIUS*actor.scale.x: return false
+	if shield > 0:
+		for pane in [frost_shield,split_shield]:
+			if pane.visible and pane.overlaps_body(p,BODY_RADIUS*actor.scale.x): return false
 	for i in range(-1, foes.size()):
 		var other: Node3D = hero if i < 0 else foes[i].body
 		if other == actor: continue
@@ -768,21 +772,49 @@ func body_fits(actor: Node3D, p: Vector3) -> bool:
 
 
 func move_fighter(actor: Node3D, motion: Vector3):
+	var companion: bool = home.active and actor == story.lini
+	var body_radius := .42 if companion else BODY_RADIUS*actor.scale.x
+	var carried := frost_shield if actor == hero else (split_shield if companion else null)
 	for attempt in 4:
 		var length_sq:= motion.length_squared()
 		if length_sq < 1e-12: return
 		var first:= 1.0
 		var normal:= Vector3.ZERO
-		for i in range(-2 if home.active else -1, foes.size()):
+		if shield > 0:
+			for pane in [frost_shield,split_shield]:
+				if pane == carried or not pane.visible: continue
+				var hit: Plane = pane.sweep(actor.position,motion,body_radius)
+				if hit.d < first:
+					first = hit.d
+					normal = hit.normal
+		var start := -2 if home.active else -1
+		if home.active and home.tower and home.tower.visible: start = -3
+		for i in range(start, foes.size()):
 			if i >= 0 and foes[i].emerging > .56: continue
-			var other: Node3D = story.lini if i == -2 else (hero if i == -1 else foes[i].body)
+			var other: Node3D
+			match i:
+				-3: other = home.tower
+				-2: other = story.lini
+				-1: other = hero
+				_: other = foes[i].body
 			if other == actor: continue
+			# Reverse the sweep for a moving pane against a stationary body.
+			if i != -3 and shield > 0 and carried != null and carried.visible:
+				var r := .42 if i == -2 else BODY_RADIUS*other.scale.x
+				var hit := carried.sweep(other.position,-motion,r)
+				if hit.d < first:
+					first = hit.d
+					normal = -hit.normal
 			var offset:= actor.position - other.position
 			var approach:= offset.dot(motion)
 			if approach >= 0.0: continue
 			var radius:= BODY_RADIUS * (actor.scale.x + other.scale.x)
 			if home.active and (actor == story.lini or other == story.lini):
 				radius = .42 + BODY_RADIUS * (other.scale.x if actor == story.lini else actor.scale.x)
+			if i == -3: radius = home.Tower.RADIUS+body_radius
+			if home.stage in ["counter","lesson"] and (actor == hero or other == hero):
+				# Reserve space for the barrier before anyone raises it.
+				radius = maxf(radius,1.1)
 			var gap:= offset.length_squared() - radius * radius
 			var discriminant:= approach * approach - length_sq * gap
 			if discriminant <= 0.0: continue
@@ -792,7 +824,6 @@ func move_fighter(actor: Node3D, motion: Vector3):
 				normal = (offset + motion * first).normalized()
 		var next := actor.position + motion * first
 		if story_run:
-			var companion: bool = home.active and actor == story.lini
 			var radius := .48 if companion else BODY_RADIUS * actor.scale.x
 			next = story.limit_motion(actor.position, next, radius, 0. if companion else Story.WALL_PADDING)
 		if home.active and actor == hero: next = home.limit_step(next)
@@ -1129,7 +1160,8 @@ func update_shield_view():
 		elif not hard_mode:
 			var threat = nearest_foe()
 			if threat: direction = hero.position.direction_to(threat.body.position)
-			if offset.length() <= 3.: partner = story.lini.position
+			if offset.length() <= 3. and offset.dot(direction) <= FrostShield.FRONT_OFFSET:
+				partner = story.lini.position
 		elif offset.length() <= 3.5 and offset.dot(direction) <= FrostShield.FRONT_OFFSET:
 			partner = story.lini.position
 	var split := armoury.shield_equipped == 4 and home.active and not home.intangible()
@@ -1144,6 +1176,12 @@ func update_shield_view():
 	if split and shield > 0 and is_instance_valid(story.lini):
 		split_shield.update_guard(story.lini.position,partner_direction(),true)
 	else: split_shield.hide()
+	if shield > 0 and not home.intangible():
+		for f in foes:
+			if f.emerging > .56: continue
+			var radius: float = BODY_RADIUS*f.body.scale.x
+			if frost_shield.visible: frost_shield.fit_against(hero.position,f.body.position,radius)
+			if split_shield.visible: split_shield.fit_against(story.lini.position,f.body.position,radius)
 
 	frost_shield.glass_ink.set_shader_parameter("damage",0. if shield == 0 else 1. - shield / (4. if home.active else 3.))
 
@@ -1340,6 +1378,8 @@ func approach_direction(f, direction: Vector3) -> Vector3:
 	return (direction + side * clampf(dodge, -1.4, 1.4)).normalized()
 
 func footwork(f, delta: Vector3, gap: float, pace: float, dt: float):
+	if home.active and home.tower and home.tower.visible:
+		delta = home.tower.steer(f.body.position,delta,BODY_RADIUS*f.body.scale.x)
 	if f.chilled > 0.: pace *= 1. - armoury.power_value() / 100.
 	var king: bool = f.role == "king"
 	var accel: float = 5.8 if king else [15., 12., 9.][f.tier]
@@ -1660,6 +1700,9 @@ func tick_run(dir: Vector3, dt: float):
 	if home.active and mode == "run": home.ally.detail.update(hero,home.ally.steps,dt)
 	update_shield_view()
 	if mode != "run": return
+	if home.stage == "travel":
+		home.tick_towers(dt)
+		if mode != "run": return
 	var brush := bushes.brush_at(hero.position, timer)
 	coat.update_motion(speed, timer, dt, brush)
 	pistol.tick(dt)
@@ -1777,8 +1820,7 @@ func _input(event):
 				if pistol.equipped: pistol.fire(cursor)
 				else: strike(cursor)
 			MOUSE_BUTTON_RIGHT:
-				if home.stage == "defend": home.right_click(cursor)
-				else: activate_shield(cursor)
+				activate_shield(cursor)
 			MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.85, zoom * 0.87)
 			MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(PALACE_PANORAMA if story_run and story.king != null else 9.0, zoom / 0.87)
 

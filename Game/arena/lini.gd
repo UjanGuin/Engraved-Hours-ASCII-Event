@@ -306,6 +306,10 @@ func kneeling_pose(fallen: bool, time: float, dt: float):
 	motion = 0.
 	phase = 0.
 
+func face_step(direction: Vector3, dt: float):
+	if direction.is_zero_approx(): return
+	rotation.y = rotate_toward(rotation.y,atan2(-direction.x,-direction.z),dt*12.)
+
 func animate_walk(distance: float, time: float, dt: float):
 	phase += distance * 2.75
 	motion = move_toward(motion, minf(1., distance / maxf(.001, dt * 3.5)), dt * 8.)
@@ -313,8 +317,13 @@ func animate_walk(distance: float, time: float, dt: float):
 	body.position.y = -.036 * stride * stride
 	body.rotation.y = -.055 * stride
 	var leg_angle := (.28 if blossom else .33) * stride
-	legs[0].rotation.x = leg_angle
-	legs[1].rotation.x = -leg_angle
+	for i in 2:
+		var side := 1. if i == 0 else -1.
+		# Flex only the swinging knee. Keep the supporting leg extended.
+		var lift := maxf(0.,side*cos(phase))*motion
+		var bend := (.26 if blossom else .46)*lift*lift
+		legs[i].rotation.x = side*leg_angle + bend*.42
+		knees[i].rotation.x = -bend
 	arms[0].rotation.x = -.16 * stride + .06
 	arms[1].rotation.x = .16 * stride + .06
 	# Follow the leading knee and open the folds as her feet separate.

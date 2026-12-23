@@ -311,6 +311,9 @@ func king_waypoint(from: Vector3, target: Vector3, radius: float) -> Vector3:
 	return local(Vector2(0., entrance_depth))
 
 func attach_aura():
+	add_aura(king.body,aura)
+
+func add_aura(parent: Node3D, ink: ShaderMaterial):
 	# Stagger short ribbons so the stream is continuous and has no hard edge.
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -322,18 +325,22 @@ func attach_aura():
 	trails.mesh = mesh.commit()
 	trails.custom_aabb = AABB(Vector3(-2., 0., -2.), Vector3(4., 3., 4.))
 	trails.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	aura.shader = preload("res://arena/king_aura.gdshader")
-	aura.set_shader_parameter("clock", game.timer)
-	trails.material_override = aura
-	king.body.add_child(trails)
+	ink.shader = preload("res://arena/king_aura.gdshader")
+	ink.set_shader_parameter("clock", game.timer)
+	trails.material_override = ink
+	parent.add_child(trails)
 
 func tick_aura(dt: float):
 	aura.set_shader_parameter("clock", game.timer)
-	var distance: float = king.body.position.distance_to(game.hero.position)
-	draining = distance <= AURA_RANGE and not game.hidden_now and not game.shield_covers(king.body.position)
+	expose_player(king.body.position,dt,true)
+
+func expose_player(source: Vector3, dt: float, from_king: bool):
+	var distance: float = source.distance_to(game.hero.position)
+	draining = distance <= AURA_RANGE and not game.hidden_now
+	if draining and from_king and game.shield_covers(source): draining = false
 	if draining:
 		# Continuous exposure is not a series of weapon hits or shield charges.
-		game.lose_power(game.maximum * AURA_RATE * dt / maxf(1.6, distance), true)
+		game.lose_power(game.maximum * AURA_RATE * dt / maxf(1.6, distance),from_king)
 
 func tick(dt: float, movement := Vector3.ZERO):
 	advance_caption(dt)
@@ -530,13 +537,17 @@ func tick_ending(dt: float):
 	game.coat.update_motion(speed, game.timer, dt, game.bushes.brush_at(game.hero.position, game.timer))
 	if ending_time >= ENDING_DURATION: game.home.transition(game)
 
-func walk_to(actor: Node3D, target: Vector3, dt: float):
+func walk_to(actor: Node3D, target: Vector3, dt: float, idle_direction := Vector3.ZERO):
 	var delta := target - actor.position
 	var before := actor.position
 	actor.position = actor.position.move_toward(target, dt * 3.5)
 	var clock: float = game.home.elapsed if game.home.active else ending_time
-	if not game.home.active: game.face(actor, delta, dt)
 	if actor == lini:
+		if before.distance_to(actor.position) > dt*.1:
+			lini.face_step(delta.normalized(),dt)
+		elif not idle_direction.is_zero_approx():
+			game.face(lini,idle_direction,dt)
 		lini.animate_walk(before.distance_to(actor.position), clock, dt)
 		return
+	if not game.home.active: game.face(actor, delta, dt)
 	game.pose(actor, sin(clock * 9.) * .75 if delta.length_squared() > .00001 else 0., 0., 0., 0.)

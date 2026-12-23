@@ -57,11 +57,6 @@ func damage(amount: float, source: Vector3, attacker = null):
 	var h = g.home
 	if protection > 0. or (h.intangible() and h.stage != "lesson"): return
 	if down(): return
-	if h.ward_hits > 0:
-		h.ward_hits -= 1
-		g.shield_fx.impact(g,source,h.ward_hits == 0,true)
-		g.audio.play("parry")
-		return
 	if g.shield_covers(source,true):
 		g.absorb_hit(source,false,attacker,amount)
 		return
@@ -275,17 +270,26 @@ func tick(dt: float):
 		if tangent.dot(delta) < 0.: tangent = -tangent
 		if Geometry3D.get_closest_point_to_segment(hero,before,destination).distance_to(hero) < minf(gap,minimum)-.04:
 			delta = (tangent+radial*clampf(minimum-gap,-.45,1.)).normalized()*delta.length()
+	if h.tower and h.tower.visible: delta = h.tower.steer(before,delta,.42)
 	var accel := 12. if avoiding else 23.
+	if defending and delta.length() < .12:
+		velocity = Vector3.ZERO
+		delta = Vector3.ZERO
 	var desired := delta.normalized()*minf(pace,sqrt(2.*accel*delta.length())) if delta.length() > .025 else Vector3.ZERO
 	velocity = velocity.move_toward(desired,accel*dt)
-	g.move_fighter(actor,velocity*dt)
-	if actor.position.distance_to(before) < velocity.length()*dt*.25 and delta.length() > .3:
+	# Ease into sharp turns before taking a full stride in the new direction.
+	var alignment: float = -actor.basis.z.normalized().dot(velocity.normalized())
+	var step := velocity*dt*lerpf(.08,1.,smoothstep(.58,.96,alignment))
+	g.move_fighter(actor,step)
+	if actor.position.distance_to(before) < step.length()*.25 and delta.length() > .3:
 		var tangent := velocity.cross(Vector3.UP)
-		if tangent.dot(actor.basis.x) < 0.: tangent = -tangent
-		g.move_fighter(actor,tangent*dt)
+		if tangent.dot(delta) < -.001: tangent = -tangent
+		g.move_fighter(actor,tangent.normalized()*step.length())
 	var moved: float = actor.position.distance_to(before)
-	if moved > dt*.12: g.face(actor,actor.position-before,dt*.53)
-	elif avoiding: g.face(actor,hero-actor.position,dt*.25)
+	# Use a heading, not a per-frame offset that vanishes at high frame rates.
+	var walking := moved > dt*.01
+	if walking: actor.face_step((actor.position-before).normalized(),dt)
+	elif avoiding and velocity.is_zero_approx(): g.face(actor,hero-actor.position,dt*.25)
 	actor.animate_walk(moved,g.timer,dt)
 	actor.body.rotation.x = -.21 * sin(hurt*PI/.4) - .14 * minf(exhausted,1.)
 	walked += moved
@@ -295,7 +299,7 @@ func tick(dt: float):
 		steps.append({"at":actor.position + actor.basis.x*.135*side,"life":1.55,"direction":(actor.position-before).normalized()})
 	channeling = defending and actor.position.distance_to(destination) < .14
 	if channeling:
-		g.face(actor,-g.story.forward,dt)
+		if not walking: g.face(actor,-g.story.forward,dt)
 		for arm in actor.arms: arm.rotation.x = 1.43 if h.interrupt <= 0. else .42
 	elif avoiding or following:
 		# Send blessings from cover rather than running into the blades.
@@ -304,7 +308,7 @@ func tick(dt: float):
 			reach(g.hero.get_node("Body/OffArm").to_global(Vector3(0,-.54,-.03)),dt)
 		else: relax(dt)
 	elif pending >= 0 or touch > 0.:
-		g.face(actor,hero-actor.position,dt)
+		if not walking: g.face(actor,hero-actor.position,dt)
 		var hand: Vector3 = g.hero.get_node("Body/OffArm").to_global(Vector3(0,-.5,0))
 		reach(hand,dt)
 		if pending >= 0 and actor.position.distance_to(destination) < .32: cast(pending)

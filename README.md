@@ -24,9 +24,12 @@ Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight ru
 
 - Stay close to Lini. She heals you and grants blessings automatically. Strike a soldier chasing her to draw its attention for four seconds.
 - A shared shield costs 6 coins and lasts up to eight seconds or four hits. The curved glass widens when Lini is beside you. Simple automatically faces the shield toward nearby enemies. In Hard and Perfect, face the attacker with Lini behind the shield.
-- If Lini falls, get within 1.5 metres and **hold E for two uninterrupted seconds**. You have ten seconds. A successful rescue costs 5 HP and always leaves you at least 1 HP. Interrupted attempts cost nothing. If you fail, you return to the last checkpoint bought on this run. Without one, the run ends.
-- At the gate, protect Lini for 40 seconds in Simple, 50 in Hard or 51 in Perfect. Getting hurt interrupts her for two seconds. **Double right-click** buys one of two shields that cover only Lini. Each costs 50 coins and blocks five hits.
-- Defeat the five Iron Guards and their Healer, then move beside Lini to escape. Your first escape earns 500 Armoury coins and a permanent golden sword trail. Later escapes still pay out your unspent field coins.
+- If Lini falls, get within 1.5 metres and **hold E for two uninterrupted seconds**. You have ten seconds. A successful rescue costs 5 HP and always leaves you at least 1 HP. Interrupted attempts cost nothing.
+- You have **three checkpoint revivals per Level II run**, shared between player deaths and failed rescues. Buying another flag or continuing a saved run keeps the same remaining count. Without a paid checkpoint or revivals left, the next failure ends the run.
+- Four towers along the return path drain only your power. Damage increases as you approach within 3.6 metres and passes through shields. Give them space or use camouflage.
+- At the gate, protect Lini for 40 seconds in Simple, 50 in Hard or 51 in Perfect. Each hit she takes interrupts her for two seconds. Right-click to use a shield from your inventory.
+- Finish any soldiers who followed you to the gate. Three Hunters then attack alongside three Shadow Scouts in Simple or four in Hard and Perfect.
+- Iron Guards and Healers keep arriving until the gate reaches 100%. After the opening ambush, the gate fight is capped at three soldiers in Simple or four in Hard and Perfect. Defeat the remaining soldiers and move beside Lini to escape. Your first escape earns 500 Armoury coins and a permanent golden sword trail. Later escapes still pay out your unspent field coins.
 
 ![Lini opens the sealed gate while an Iron Guard approaches](docs/hold-the-gate.png)
 
@@ -75,7 +78,6 @@ The Windows builds use a self-signed publisher certificate. Windows may display 
 | Throw a knife | Q |
 | Activate a stored shield | Right mouse button |
 | Rescue Lini | Hold E near her for two seconds |
-| Buy a shield for Lini at the exit | Double right-click |
 | Camouflage | Stand still and hold G |
 | View the map | Opens at the start of Practice and Level I, then press M for one more look. In Level II, press M for up to two looks. Unavailable in Perfect |
 | Zoom | Mouse wheel |
