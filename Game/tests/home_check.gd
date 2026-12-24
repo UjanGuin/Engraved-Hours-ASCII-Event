@@ -190,6 +190,7 @@ func run(t, game):
 	verify_walk_heading()
 	verify_emergence()
 	verify_towers()
+	verify_tower_pass()
 	verify_light_pairs()
 	verify_friendly_fire()
 	verify_panes()
@@ -323,6 +324,32 @@ func verify_towers():
 		g.hero.position = g.story.local(crossing)
 		h.tick_towers(.01)
 		check(g.story.draining and h.towers[0].position.is_equal_approx(anchor),"tower stays planted on approach %d" % i)
+
+func verify_tower_pass():
+	travel(1)
+	var size := Vector2(g.surface.size)
+	var frame := Rect2(Vector2.ZERO,size)
+	for gate in [false,true]:
+		var centre := Home.GATE + Vector2(0.,Home.GATE_TOWER_DEPTH if gate else Home.DISTANCE*Home.TOWERS[0]/900.)
+		var world: Vector3 = g.story.local(centre)
+		for zoom in [2.85,8.6,9.]:
+			g.zoom = zoom
+			var clipped := false
+			var visible_after_pass := false
+			for step in range(-12,145):
+				g.hero.position = world - g.story.forward*step*.25
+				g.story.lini.position = g.hero.position + g.story.forward*1.5
+				h.tick_towers(0.)
+				g.camera_view(1.,true)
+				for tower in h.towers:
+					if not tower.visible: continue
+					for height in [1.,3.,5.,6.5,7.8]:
+						var point: Vector3 = tower.position + Vector3.UP*height
+						if not frame.has_point(g.camera.unproject_position(point)): continue
+						if step > 40: visible_after_pass = true
+						if g.camera.is_position_behind(point): clipped = true
+			check(not clipped,"tower clears camera plane at zoom %.2f (gate %s)" % [zoom,gate])
+			if zoom > 8.: check(visible_after_pass,"tower crown stays on screen after passing")
 
 func verify_friendly_fire():
 	travel()
@@ -806,6 +833,7 @@ func verify_saves():
 	scene(2.4)
 	check(g.mode == "title" and g.checkpoint.is_empty(),"fourth failure ends the run")
 	travel(1)
+	g.apply_costume(g.Outfits.SUIT)
 	g.coins = 81
 	g.pistol.owned = true
 	g.pistol.ammo = 9
@@ -829,6 +857,7 @@ func verify_saves():
 	check(has_continue_button(),"unfinished run can be continued after reload")
 	g.continue_home()
 	check(g.power == g.maximum and ally.hp == 100. and g.foes.is_empty() and h.enchanted and g.hard_mode,"healthy return with no attacks")
+	check(g.costume_index == g.Outfits.SUIT and not g.coat.visible,"restore Midnight Suit from checkpoint")
 	check(g.coins == 81 and g.pistol.ammo == 9 and g.knives.count == 2 and g.stored_shields == 3,"restore inventory")
 	check(not ally.prayer and ally.cooldowns[0] == 19.,"restore blessing cooldowns")
 	var invalid: Dictionary = g.checkpoint.duplicate(true)

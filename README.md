@@ -44,7 +44,7 @@ Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight ru
 
 ## Outfits and Armoury
 
-Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare four outfits from the same angle. Your choice carries into both modes and does not change your strength.
+Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare five outfits from the same angle. Choose Night Scout, Royal Guard, Desert Wanderer, Forest Ranger or Midnight Suit. Your choice carries into both modes and does not change your strength.
 
 Click the **coin** in the top-right corner to open the Armoury. Each profile starts with 50 coins. Practice and Level I deposit unspent coins when the run ends or you close the game. Level II keeps its own purse in the checkpoint until you escape.
 

@@ -2,6 +2,7 @@ extends RefCounted
 
 const F = preload("res://arena/fighter.gd")
 const Story = preload("res://arena/palace_story.gd")
+const Outfits = preload("res://arena/outfits.gd")
 const Companion = preload("res://arena/companion.gd")
 const Scenes = preload("res://arena/home_scenes.gd")
 const MAX_RETURNS := preload("res://arena/perfect_run.gd").MAX_RETURNS
@@ -71,7 +72,7 @@ static func valid_save(data) -> bool:
 	if typeof(data.get("cooldowns")) != TYPE_ARRAY or data.cooldowns.size() != 4: return false
 	for value in data.cooldowns:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value) or value < 0: return false
-	return not data.intro and data.step > 0 and data.step <= flag_limit and data.sword < 6 and data.outfit < 4 and data.power >= 100. and data.power <= 200. and data.position.length() < 1000000.
+	return not data.intro and data.step > 0 and data.step <= flag_limit and data.sword < 6 and data.outfit < Outfits.NAMES.size() and data.power >= 100. and data.power <= 200. and data.position.length() < 1000000.
 
 func transition(game):
 	g = game

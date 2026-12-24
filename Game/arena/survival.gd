@@ -120,9 +120,11 @@ const COSTUME_PALETTES := [
 	[Color("#263744"), Color("#405968"), Color("#738693")],
 	[Color("#67323a"), Color("#a64b43"), Color("#d4ad6c")],
 	[Color("#785434"), Color("#ad804b"), Color("#ddbd7b")],
-	[Color("#314d3d"), Color("#527455"), Color("#91a276")]
+	[Color("#183d3c"), Color("#37746a"), Color("#b6d3ba")],
+	[Outfits.WOOL, Outfits.SATIN, Outfits.SHIRT]
 ]
-const COSTUME_NAMES := ["Night Scout", "Royal Guard", "Desert Wanderer", "Forest Ranger"]
+const COSTUME_NAMES := Outfits.NAMES
+var field_gear: Array[Node3D] = []
 var costume_materials: Dictionary = {}
 var costume_parts: Array[Array] = []
 var costume_index := 0
@@ -389,6 +391,10 @@ func open_store():
 	ui.stretch(shop,ui)
 
 func build_costumes(body: Node3D):
+	# Mask, visor and boots belong only to the four field outfits.
+	for part in body.get_children():
+		if part is MeshInstance3D and part.mesh is BoxMesh and part.position.y > 1.8:
+			field_gear.append(part)
 	for i in COSTUME_NAMES.size():
 		var outfit := Node3D.new()
 		outfit.name = COSTUME_NAMES[i].replace(" ", "")
@@ -396,7 +402,21 @@ func build_costumes(body: Node3D):
 		costume_parts.append([outfit])
 		if i == 0:
 			costume_parts[i].append(body.get_node("Hat"))
+			# Only the scout wears the original flared tunic and wide belt.
+			for mesh in body.get_children():
+				if mesh is MeshInstance3D and mesh.position.y < 1.8:
+					costume_parts[i].append(mesh)
 		else:
+			if i == Outfits.SUIT:
+				for leg_name in ["LegL","LegR"]:
+					var leg := body.get_node(NodePath(leg_name))
+					field_gear.append_array(leg.get_children())
+					var pants := Node3D.new()
+					leg.add_child(pants)
+					costume_parts[i].append(pants)
+					Outfits.trousers(street,pants)
+			else:
+				Outfits.tunic(street, outfit, i)
 			for arm in ["OffArm", "SwordArm"]:
 				var sleeve := Node3D.new()
 				body.get_node(NodePath(arm)).add_child(sleeve)
@@ -411,6 +431,7 @@ func build_costumes(body: Node3D):
 			1: Outfits.guard(street, outfit)
 			2: Outfits.wanderer(street, outfit)
 			3: Outfits.ranger(street, outfit)
+			Outfits.SUIT: Outfits.suit(street, outfit)
 
 func apply_costume(index: int):
 	costume_index = posmod(index, COSTUME_NAMES.size())
@@ -420,6 +441,8 @@ func apply_costume(index: int):
 		var color: Color = palette[role]
 		coat_colors[mat] = color
 		mat.albedo_color = color.lerp(Color("#17191b"), camouflage)
+	coat.visible = costume_index != Outfits.SUIT
+	for item in field_gear: item.visible = coat.visible
 	coat.cloth.set_shader_parameter("outfit", costume_index)
 	for i in costume_parts.size():
 		for part in costume_parts[i]: part.visible = i == costume_index
@@ -680,10 +703,13 @@ func camera_view(dt: float, snap:= false):
 	# until the entire wall has scrolled past the bottom of the view.
 	var clearance := 2.0 if story_run else 1.0
 	var pitch := PITCH.rotated(Vector3.UP,PI) if home.active else PITCH
-	# On the way out the palace is behind the camera. Keep its arch out
-	# of the near plane without changing magnification or aiming angles.
 	var distance := pitch.length() * (clearance + wide * .09)
-	if home.active: distance = minf(distance,11. + wide * .65)
+	if home.active:
+		# Keep the palace arch behind the camera at departure. Once clear,
+		# restore full depth so passing towers scroll off before being clipped.
+		# Orthographic framing stays identical along this axis.
+		var travelled := ReturnJourney.START.y - home.here().y
+		distance = lerpf(11. + wide * .65,distance,smoothstep(0.,45.,travelled))
 	camera.position = target + pitch.normalized() * distance
 	camera.far = 120.0 + wide * 4.0
 	camera.look_at(target, Vector3.UP)

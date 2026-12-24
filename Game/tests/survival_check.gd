@@ -731,6 +731,11 @@ func verify_title_angles():
 	g.outfit_next.pressed.emit()
 	expect(g.costume_index == 1 and is_equal_approx(g.hero.rotation.y, angle), "Switching outfits preserves preview angle")
 	g.outfit_prev.pressed.emit()
+	g.outfit_prev.pressed.emit()
+	expect(g.costume_index == g.Outfits.SUIT and not g.coat.visible,"Midnight Suit replaces the cloak")
+	expect(g.field_gear.all(func(part): return not part.visible),"suit hides boots and face covering")
+	g.outfit_next.pressed.emit()
+	expect(g.coat.visible and g.field_gear.all(func(part): return part.visible),"returning to scout restores all original gear")
 	g.update_outfit_controls(Vector2.ZERO, .1)
 	expect(not g.outfit_controls.visible and g.costume_index == 0, "Leaving the preview restores idle mode")
 
@@ -1226,6 +1231,30 @@ func run(host, args: PackedStringArray):
 	if args.has("--benchmark"): result = await bench(args.has("--home"))
 	elif args.has("--arena-preview"):
 		g.set_physics_process(false)
+		if args.has("--outfits"):
+			g.set_process(false)
+			g.ui.hide()
+			g.camera_view(1.,true)
+			var sheet := Image.create(300*g.COSTUME_NAMES.size(),1080,false,Image.FORMAT_RGB8)
+			for i in g.COSTUME_NAMES.size():
+				g.apply_costume(i)
+				for side in 2:
+					g.hero.rotation.y = 3.42 + side*PI
+					g.coat.reset_motion()
+					g.coat.update_motion(Vector3.ZERO,0.,.016)
+					for wait in 5: await get_tree().process_frame
+					await RenderingServer.frame_post_draw
+					var shot := get_viewport().get_texture().get_image()
+					var centre: Vector2 = g.screen_pos(g.hero.position+Vector3.UP*g.PLAYER_CENTER)/g.size*Vector2(shot.get_size())
+					var factor := shot.get_height()/540.
+					var rect := Rect2i(Vector2i(centre-Vector2(150.,270.)*factor),Vector2i(300*factor,540*factor))
+					var panel := shot.get_region(rect)
+					panel.resize(300,540,Image.INTERPOLATE_LANCZOS)
+					panel.convert(Image.FORMAT_RGB8)
+					sheet.blit_rect(panel,Rect2i(0,0,300,540),Vector2i(i*300,side*540))
+			sheet.save_png(path+"-outfits.png")
+			get_tree().quit()
+			return
 		await capture(path + "-title.png")
 		practice()
 		g.add_foe(1, Vector3(-2.25, 0, -1.75))

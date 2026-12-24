@@ -9,13 +9,18 @@ uniform int outfit = 0;
 void vertex(){
 	float hem=UV.y*UV.y;
 	// Change the cut before wind and movement act on the hem.
+	if(outfit!=0){
+		float waist_fit=1.-smoothstep(.0,.29,abs(UV.y-.28));
+		VERTEX.xz*=mix(vec2(.94,.93),vec2(.76,.79),UV.y)-.17*waist_fit;
+	}
 	if(outfit==1){
-		VERTEX.xz*=1.+.09*UV.y;
-		VERTEX.y+=hem*(.10+.10*abs(sin(UV.x*15.708)));
+		VERTEX.y+=hem*(.065+.08*abs(sin(UV.x*15.708)));
 	}else if(outfit==2){
-		VERTEX.y+=hem*(.07+.18*cos(UV.x*3.14159));
+		VERTEX.y+=hem*(.18+.16*cos(UV.x*3.14159));
 	}else if(outfit==3){
-		VERTEX.y+=hem*(.32-.14*cos((UV.x-.5)*5.36)+.08*cos(UV.x*50.265));
+		float centre=abs(UV.x-.5);
+		VERTEX.x*=.94;
+		VERTEX.y+=hem*(.08+.41*smoothstep(.13,.46,centre)+.34*(1.-smoothstep(.0,.115,centre)));
 	}
 	float turn = twist * hem;
 	VERTEX.xz = mat2(vec2(cos(turn),-sin(turn)),vec2(sin(turn),cos(turn))) * VERTEX.xz;
@@ -38,18 +43,18 @@ void fragment(){
 	vec3 trim=vec3(.82,.78,.63);
 	float edge=min(UV.x,1.-UV.x);
 	if(outfit==1){
-		cloth=mix(vec3(.22,.043,.063),vec3(.72,.17,.16),fold);
+		cloth=mix(vec3(.095,.016,.036),vec3(.43,.063,.073),fold);
 		trim=vec3(.97,.69,.30);
 		seam=max(seam,max(1.-smoothstep(.012,.024,edge),1.-smoothstep(.008,.015,abs(UV.y-.86))));
 	}else if(outfit==2){
-		cloth=mix(vec3(.44,.24,.105),vec3(.94,.78,.48),fold);
+		cloth=mix(vec3(.27,.115,.044),vec3(.77,.53,.26),fold);
 		trim=vec3(.07,.41,.45);
-		float zigzag=abs(fract(UV.x*14.)-.5);
-		seam=max(seam,1.-smoothstep(.018,.028,abs(UV.y-.79-.19*zigzag)));
+		seam=max(seam,1.-smoothstep(.012,.025,abs(UV.y-.86)));
 	}else if(outfit==3){
-		cloth=mix(vec3(.038,.15,.14),vec3(.21,.49,.32),fold);
-		trim=vec3(.63,.78,.42);
-		seam=max(seam,1.-smoothstep(.006,.018,edge));
+		cloth=mix(vec3(.012,.045,.05),vec3(.047,.225,.175),fold);
+		trim=vec3(.68,.55,.31);
+		float piping=min(edge,abs(abs(UV.x-.5)-.12));
+		seam=max(seam,1.-smoothstep(.004,.011,piping));
 	}
 	ALBEDO=mix(mix(cloth,trim,seam),vec3(.022),fade);
 	ROUGHNESS=.93;
