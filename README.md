@@ -2,7 +2,7 @@
 
 [Official website](https://engraved-hours.ujan-sh.chatgpt.site)
 
-![The Demon King and the swordsman outside the palace](docs/king.png)
+[![The Demon King and the swordsman outside the palace](docs/king.png)](https://raw.githubusercontent.com/UjanGuin/Engraved-Hours-ASCII-Event/main/docs/king.png)
 
 A lone swordsman, an endless dark arena, and a world drawn in letters. Read an attacker's windup, cut across its path, and spend the coins you earn on protection or a pistol.
 
@@ -33,13 +33,13 @@ Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight ru
 - Finish any soldiers who followed you to the gate. Three Hunters then attack alongside three Shadow Scouts in Simple or four in Hard and Perfect.
 - Iron Guards and Healers keep arriving until the gate reaches 100%. After the opening ambush, the gate fight is capped at three soldiers in Simple or four in Hard and Perfect. Defeat the remaining soldiers and move beside Lini to escape. Your first escape earns 500 Armoury coins and a permanent golden sword trail. Later escapes still pay out your unspent field coins.
 
-### The long way home in 4K
+### The long way home
 
 | The palace from above | Lini enchants the sword |
 | --- | --- |
-| [![Palace](docs/palace21.png)](docs/palace21.png) | [![Lini behind curved glass](docs/opening340.png)](docs/opening340.png) |
+| [![Palace](docs/palace21.png)](https://raw.githubusercontent.com/UjanGuin/Engraved-Hours-ASCII-Event/main/docs/palace21.png) | [![Lini behind curved glass](docs/opening340.png)](https://raw.githubusercontent.com/UjanGuin/Engraved-Hours-ASCII-Event/main/docs/opening340.png) |
 | **The watchtower** | **The final ambush** |
-| [![Tower draining player power](docs/tower.png)](docs/tower.png) | [![Hunters at the gate](docs/gate.png)](docs/gate.png) |
+| [![Tower draining player power](docs/tower.png)](https://raw.githubusercontent.com/UjanGuin/Engraved-Hours-ASCII-Event/main/docs/tower.png) | [![Hunters at the gate](docs/gate.png)](https://raw.githubusercontent.com/UjanGuin/Engraved-Hours-ASCII-Event/main/docs/gate.png) |
 
 ## Outfits and Armoury
 
@@ -53,7 +53,7 @@ The Shields tab offers six permanent unlocks: HushGlass (1,400 coins), Reserve S
 
 Sunward costs 2,300 coins. Every unblocked sword hit sends golden rays to other enemies within 3.5 metres of your target. Each ray deals 50% of the hit's damage at level 1, 70% at level 2 and 90% at level 3. A precision kill spreads only the damage of a normal full-strength hit at that percentage.
 
-![Title screen with Level II unlocked and a checkpoint ready to continue](docs/level-select.png)
+[![Title screen with Level II unlocked and a checkpoint ready to continue](docs/level-select.png)](https://raw.githubusercontent.com/UjanGuin/Engraved-Hours-ASCII-Event/main/docs/level-select.png)
 
 ## Play on Windows
 
@@ -118,7 +118,7 @@ The King's aura continuously drains your power within 3.6 metres, even when you 
 
 You start with 100 power. Every four kills raise your maximum by 6.25, up to 200 after 64 kills. The HUD rounds power up to whole numbers. After three seconds without taking damage, you recover 7.5 power per second standing still or 6 at full speed. The King heals like other soldiers, recovering 5.5% of his maximum health per second after a three-second break from damage. When you move beyond 40 m from the mansion entrance, he turns back and heals 20% faster while walking home.
 
-![A sword cut making contact with an attacker in the ASCII arena](docs/combat.png)
+[![A sword cut making contact with an attacker in the ASCII arena](docs/combat.png)](https://raw.githubusercontent.com/UjanGuin/Engraved-Hours-ASCII-Event/main/docs/combat.png)
 
 ## Survive a run
 
