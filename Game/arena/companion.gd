@@ -53,6 +53,41 @@ func down() -> bool:
 func shift(offset: Vector3):
 	for step in steps: step.at -= offset
 
+# Distance to first contact with Lini's upright body, clipped to this weapon
+# segment. She never becomes an aim-assist target or a source of kill rewards.
+func friendly_contact(start: Vector3, end: Vector3) -> float:
+	if g == null or g.home.tutorial() or down() or protection > 0.: return INF
+	var offset: Vector3 = start - actor.position
+	var length := start.distance_to(end)
+	if length < .000001: return INF
+	var ray := (end-start)/length
+	var entry := 0.
+	var exit_at := length
+	if absf(ray.y) < .00001:
+		if offset.y < .08 or offset.y > 2.78: return INF
+	else:
+		var a := (.08-offset.y)/ray.y
+		var b := (2.78-offset.y)/ray.y
+		entry = maxf(entry,minf(a,b))
+		exit_at = minf(exit_at,maxf(a,b))
+	var flat := ray.slide(Vector3.UP)
+	var side := offset.slide(Vector3.UP)
+	var speed_sq := flat.length_squared()
+	var gap := side.length_squared() - .32*.32
+	if speed_sq < .000001:
+		if gap > 0.: return INF
+	else:
+		var dot := side.dot(flat)
+		var discriminant := dot*dot-speed_sq*gap
+		if discriminant < 0.: return INF
+		var root := sqrt(discriminant)
+		entry = maxf(entry,(-dot-root)/speed_sq)
+		exit_at = minf(exit_at,(-dot+root)/speed_sq)
+	return entry if entry <= exit_at else INF
+
+func friendly_hit(amount: float):
+	damage(amount*.5,g.hero.position)
+
 func damage(amount: float, source: Vector3, attacker = null):
 	var h = g.home
 	if protection > 0. or (h.intangible() and h.stage != "lesson"): return
@@ -270,7 +305,8 @@ func tick(dt: float):
 		if tangent.dot(delta) < 0.: tangent = -tangent
 		if Geometry3D.get_closest_point_to_segment(hero,before,destination).distance_to(hero) < minf(gap,minimum)-.04:
 			delta = (tangent+radial*clampf(minimum-gap,-.45,1.)).normalized()*delta.length()
-	if h.tower and h.tower.visible: delta = h.tower.steer(before,delta,.42)
+	for tower in h.towers:
+		if tower.visible: delta = tower.steer(before,delta,.42)
 	var accel := 12. if avoiding else 23.
 	if defending and delta.length() < .12:
 		velocity = Vector3.ZERO

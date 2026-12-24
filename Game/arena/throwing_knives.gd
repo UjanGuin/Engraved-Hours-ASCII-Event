@@ -154,9 +154,12 @@ func tick(dt: float):
 			if entry > first: continue
 			first = entry
 			target = foe
-		if target != null:
+		var damage := maxf(26. * game.UNIT, game.sword_damage() + 5. * game.UNIT)
+		if game.home.active and game.home.ally.friendly_contact(shot.view.position,endpoint+Vector3.UP*HEIGHT) <= first:
+			game.home.ally.friendly_hit(damage)
+		elif target != null:
 			if game.home.stage == "first": game.home.weapon = "Knife"
-			game.hit_foe(target, maxf(26. * game.UNIT, game.sword_damage() + 5. * game.UNIT), shot.direction * .16)
+			game.hit_foe(target,damage,shot.direction * .16)
 		elif first >= distance:
 			shot.remaining -= distance
 			shot.view.position = endpoint + Vector3.UP * HEIGHT

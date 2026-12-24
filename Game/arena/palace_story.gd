@@ -334,9 +334,9 @@ func tick_aura(dt: float):
 	aura.set_shader_parameter("clock", game.timer)
 	expose_player(king.body.position,dt,true)
 
-func expose_player(source: Vector3, dt: float, from_king: bool):
+func expose_player(source: Vector3, dt: float, from_king: bool, reach := AURA_RANGE):
 	var distance: float = source.distance_to(game.hero.position)
-	draining = distance <= AURA_RANGE and not game.hidden_now
+	draining = distance <= reach and not game.hidden_now
 	if draining and from_king and game.shield_covers(source): draining = false
 	if draining:
 		# Continuous exposure is not a series of weapon hits or shield charges.

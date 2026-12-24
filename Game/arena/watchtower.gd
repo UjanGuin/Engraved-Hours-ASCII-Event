@@ -1,6 +1,7 @@
 extends Node3D
 
 const RADIUS := 1.14
+const DRAIN_RANGE := 6.0
 const STONE := Color("#636175")
 const SLATE := Color("#333243")
 const TRIM := Color("#987050")
@@ -34,7 +35,9 @@ func build(story):
 			EMBER if side > 0. else Color("#911f3e"),Vector3(PI if side < 0. else 0.,0,0))
 		facet.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var source := Node3D.new()
-	source.scale = Vector3(1.95,1.35,1.95)
+	# Match the outer reach of the shared aura shader's fading ribbons.
+	var spread := DRAIN_RANGE / 1.87
+	source.scale = Vector3(spread,1.35,spread)
 	add_child(source)
 	story.add_aura(source,aura)
 	hide()

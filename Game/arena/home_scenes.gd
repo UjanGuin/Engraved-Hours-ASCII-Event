@@ -78,7 +78,7 @@ func tick(dt: float):
 				controls("travel")
 				g.spawn_in = 1.
 		"failed":
-			if t >= 2.2: h.retry_checkpoint()
+			if t >= 2.2: g.finish_run()
 		"escape": escape(t,dt)
 
 func arrival(t: float, dt: float):

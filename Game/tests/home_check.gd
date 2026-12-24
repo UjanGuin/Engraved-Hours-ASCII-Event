@@ -190,6 +190,8 @@ func run(t, game):
 	verify_walk_heading()
 	verify_emergence()
 	verify_towers()
+	verify_light_pairs()
+	verify_friendly_fire()
 	verify_panes()
 	verify_blessings()
 	verify_kneeling()
@@ -235,12 +237,25 @@ func verify_towers():
 	var foe = g.add_foe(F.LIGHT,g.hero.position+g.story.right*5.)
 	foe.rise(2.)
 	var full: float = g.maximum
+	check(Home.TOWERS.size() == 15,"fifteen single towers on the road")
+	g.encounters.movement = -g.story.forward*4.8
 	for i in Home.TOWERS.size():
-		var centre: Vector3 = g.story.local(h.tower_site(i))
-		g.hero.position = centre+g.story.forward*4.
+		var radius: float = Home.TOWERS[i]*Home.DISTANCE/900.
+		var approach := Home.GATE + Vector2(0.,radius+25.)
+		g.hero.position = g.story.local(approach)
+		h.tick_towers(0.)
+		var centre: Vector3 = h.towers[0].position
+		check(h.towers[0].visible and absf(centre.distance_to(g.story.local(approach-Vector2(0.,25.)))-2.45)<.01,"tower appears beside straight path")
+		if i > 0:
+			check(h.road_sites[i].distance_to(h.road_sites[i-1]) > 2.*Home.TOWER_VISIBILITY,"tower visibility does not overlap")
+		g.hero.position = centre+g.story.forward*6.1
 		g.power = full
 		h.tick_towers(1.)
-		check(h.tower.visible and h.tower.position.is_equal_approx(centre) and g.power == full and not g.story.draining,"tower %d safe outside range" % i)
+		check(h.towers[0].visible and h.towers[0].position.is_equal_approx(centre) and not h.towers[1].visible and g.power == full and not g.story.draining,"tower %d safe outside range" % i)
+		g.hero.position = centre+g.story.forward*5.9
+		h.tick_towers(1.)
+		check(g.story.draining and absf(g.power-full*(1.-.16/5.9)) < .01,"tower %d drains at the new outer edge" % i)
+		g.power = full
 		g.hero.position = centre+g.story.forward*3.2
 		g.story.lini.position = centre+g.story.right*2.
 		foe.body.position = centre-g.story.right*2.
@@ -260,9 +275,118 @@ func verify_towers():
 		h.tick_towers(1.)
 		check(not g.story.draining and g.power == hp,"camouflage stops tower exposure")
 		g.hidden_now = false
-	g.hero.position = g.story.local(Home.GATE)
+	var entrance: Vector3 = g.story.local(Home.GATE + Vector2(0.,Home.GATE_TOWER_DEPTH))
+	check(entrance.distance_to(g.story.local(h.road_sites[Home.TOWERS.size()-1])) > 2.*Home.TOWER_VISIBILITY,"last road tower clears before gate pair")
+	g.hero.position = entrance
+	g.power = full
+	h.tick_towers(1.)
+	check(h.towers[0].visible and h.towers[1].visible and g.story.draining,"both gate towers visible and active")
+	check(absf(g.power-full*(1.-.32/Home.GATE_TOWER_SPREAD)) < .02,"both gate towers drain on centre line")
+	for i in 2:
+		var tower: Node3D = h.towers[i]
+		var side: Vector3 = g.story.right * (-1. if i == 0 else 1.)
+		check(tower.position.is_equal_approx(entrance+side*Home.GATE_TOWER_SPREAD),"gate towers flank the road")
+		g.hero.position = tower.position + g.story.forward*2.
+		g.power = full
+		h.tick_towers(1.)
+		check(g.story.draining and absf(g.power-full*.92) < .02,"each gate tower drains independently")
+		g.move_fighter(g.hero,-g.story.forward*5.)
+		check(g.hero.position.distance_to(tower.position) > Home.Tower.RADIUS,"both gate bases solid")
+	g.hero.position = g.story.local(Home.GATE+Vector2(0.,4.))
 	h.tick_towers(.1)
-	check(not h.tower.visible and not g.story.draining,"tower stays out of the final gate fight")
+	check(h.towers[0].visible and h.towers[1].visible and not g.story.draining,"gate defence starts beyond tower reach")
+	travel(2)
+	var turn := Home.GATE + Vector2(0.,Home.TOWERS[0]*Home.DISTANCE/900.+24.)
+	g.hero.position = g.story.local(turn)
+	g.story.lini.position = g.hero.position + g.story.forward*2.
+	g.camera_view(1.,true)
+	g.encounters.movement = g.story.world(Vector2(.64,-.77))*4.8
+	h.tick_towers(.01)
+	check(absf(h.road_sites[0].x)>12.,"first prediction follows the diagonal")
+	g.encounters.movement = -g.story.forward*4.8
+	for frame in 160:
+		g.tick_run(-g.story.forward,1./30.)
+		g.camera_view(1./30.)
+	check(g.story.draining and h.fixed_sites.has(0) and absf(h.road_sites[0].x)<4.,"turn before visibility still encounters tower")
+	travel(2)
+	for i in Home.TOWERS.size():
+		var radius: float = Home.TOWERS[i]*Home.DISTANCE/900.
+		var side := 1. if i%2 else -1.
+		var crossing := Home.GATE + Vector2(side*.6,.8)*radius
+		var heading := Vector2(-side*.28,-.96)
+		g.encounters.movement = g.story.world(heading)*4.8
+		g.hero.position = g.story.local(crossing-heading*25.)
+		h.tick_towers(0.)
+		var anchor: Vector3 = h.towers[0].position
+		check(h.towers[0].visible and absf(anchor.distance_to(g.story.local(crossing))-2.45)<.01,"tower intercepts diagonal detour %d" % i)
+		g.encounters.movement = Vector3.ZERO
+		g.hero.position = g.story.local(crossing)
+		h.tick_towers(.01)
+		check(g.story.draining and h.towers[0].position.is_equal_approx(anchor),"tower stays planted on approach %d" % i)
+
+func verify_friendly_fire():
+	travel()
+	var front: Vector3 = g.facing
+	var origin: Vector3 = g.hero.position
+	g.story.lini.position = origin + front*1.6
+	var coins: int = g.coins
+	g.strike()
+	for frame in 90: g.advance_cut(1./120.)
+	check(is_equal_approx(ally.hp,100.-g.sword_damage()*.5),"a sword swing hurts Lini once")
+	var hp: float = ally.hp
+	g.story.lini.position = origin + front*3.
+	g.knives.count = 2
+	g.knives.throw_knife()
+	g.knives.tick(.5)
+	check(ally.hp < hp and g.knives.airborne.is_empty(),"knife stops on Lini")
+	hp = ally.hp
+	g.pistol.owned = true
+	g.pistol.ammo = 2
+	g.pistol.fire()
+	g.pistol.tick(.5)
+	check(ally.hp < hp and g.pistol.rounds.is_empty(),"bullet stops on Lini")
+	hp = ally.hp
+	g.story.lini.position += g.story.right*2.
+	g.pistol.tick(1.)
+	g.pistol.fire()
+	g.pistol.tick(.5)
+	check(ally.hp == hp and g.coins == coins and g.kills == 0,"misses spare Lini and friendly hits give no rewards")
+	g.story.lini.position = origin + front*3.
+	var guard = g.add_foe(F.HEAVY,origin + front*1.65)
+	guard.rise(2.)
+	g.pistol.tick(1.)
+	g.pistol.ammo = 1
+	g.pistol.fire()
+	g.pistol.tick(.5)
+	check(guard.power < guard.maximum and ally.hp == hp,"a soldier stops a bullet before it reaches Lini")
+	g.clean_foes()
+	ally.hp = 1.
+	g.knives.tick(1.)
+	g.knives.throw_knife()
+	g.knives.tick(.5)
+	check(ally.down() and ally.fallen == 10.,"friendly hit opens normal rescue window")
+
+func verify_light_pairs():
+	for difficulty in 3:
+		travel(difficulty)
+		g.kills = 24
+		g.encounters.movement = -g.story.forward*4.8
+		g.encounters.wave(g)
+		check(g.foes.size() == 2 and g.wave == 1,"a pair shares one travel wave")
+		for f in g.foes:
+			check(f.kind == F.LIGHT and f.corrupted and g.outside_arena_view(f.body.position),"light soldiers emerge offscreen")
+		g.clean_foes()
+		g.wave = 0
+		g.power = g.maximum*.3
+		g.encounters.wave(g)
+		check(g.foes.size() == 1,"no paired ambush at low power")
+		g.power = g.maximum
+		g.wave = 0
+		for i in 3: g.add_foe(F.LIGHT,g.hero.position+g.story.right*(3.+i*2.))
+		g.encounters.wave(g)
+		check(g.foes.size() == g.encounters.LIMIT,"single remaining travel slot is respected")
+		g.clean_foes()
+		g.encounters.movement = Vector3.ZERO
 
 func verify_walk_heading():
 	for rate in [30,60,120,240]:
@@ -441,7 +565,7 @@ func verify_ally():
 	ally.damage(150.,front)
 	ally.help(10.01,false)
 	check(h.stage == "failed","ten second rescue window")
-	h.scene_tick(2.3)
+	verify_revival("Lini has fallen")
 	check(h.stage == "travel" and ally.hp == 100. and g.power == g.maximum,"restore after failed rescue")
 	for i in 4:
 		var f = g.add_foe(0,g.story.lini.position+g.story.forward*(i+2.))
@@ -472,7 +596,7 @@ func verify_gate():
 	previous.rise(2.)
 	previous.power = 13.
 	previous.quiet = 2.
-	h.checkpoint_index = 4
+	h.checkpoint_index = Home.CHECKPOINTS.size()
 	runner.advance(1.2)
 	check(h.stage == "defend" and ally.channeling and g.story.gate_push == 0.,"gate shut, Lini channeling")
 	check(g.foes == [previous] and previous.power == 13. and not h.ambush_sent and h.defence == 0.,"travel soldier survives at the gate and delays ambush")
@@ -609,19 +733,36 @@ func verify_route():
 		check(h.arrow() == directions[i],"eight-way return compass %d" % i)
 	g.hero.position = start
 	var stopped := []
+	var seen := {}
+	var exposed := {}
 	var elapsed := 0.
 	while h.stage == "travel" and elapsed < 550.:
 		if g.dash_cooldown <= 0.: g.dash(-g.story.forward)
 		g.tick_run(-g.story.forward,1./30.)
+		g.camera_view(1./30.)
+		if h.towers[0].visible and not h.towers[1].visible:
+			var index: int = h.road_sites.size()-1
+			if h.tower_in_view(h.road_sites[index]): seen[index] = true
+			if g.story.draining: exposed[index] = true
 		elapsed += 1./30.
 		if h.checkpoint_index > stopped.size(): stopped.append(h.remaining())
 	check(h.stage == "defend" and absf(elapsed-540.) < 1.,"nine-minute ideal trip, took %.2fs" % elapsed)
-	check(stopped == Home.CHECKPOINTS,"all checkpoint crossings " + str(stopped))
+	check(stopped == [675,450,225] and g.perfect.markers.size() == 3,"three evenly spaced checkpoint crossings " + str(stopped))
+	check(seen.size() == 15 and exposed.size() == 15,"all 15 towers enter the moving camera and drain on a full sprint")
 
 func has_continue_button() -> bool:
 	for button in g.ui.layer.find_children("*","Button",true,false):
 		if button.text == "Continue Level II": return true
 	return false
+
+func verify_revival(caption: String):
+	check(g.mode == "reviving" and g.hud.revival_caption(1.) == caption,"checkpoint first caption")
+	g.perfect.tick_revival(g.perfect.LIGHT_AT+.01)
+	check(g.mode == "reviving" and h.stage == "failed","hold until light covers the scene")
+	g.perfect.tick_revival(g.perfect.RETURN_AT-g.perfect.LIGHT_AT)
+	check(g.mode == "reviving" and h.stage == "travel" and g.perfect.revival_time >= g.perfect.RETURN_AT,"restore during light")
+	g.perfect.tick_revival(g.perfect.RESUME_AT-g.perfect.RETURN_AT)
+	check(g.mode == "run","play resumes after fade")
 
 func verify_saves():
 	g.checkpoint = {}
@@ -635,7 +776,7 @@ func verify_saves():
 	g.begin_home(true,true)
 	h.scenes.stop_music()
 	h.set_stage("travel")
-	g.hero.position = g.story.local(Home.GATE + Vector2(0.,Home.DISTANCE*.8))
+	g.hero.position = g.story.local(Home.GATE + Vector2(0.,Home.DISTANCE*.75))
 	g.story.lini.position = g.hero.position + g.story.right*2.
 	h.tick(.01)
 	check(g.perfect.markers.size() == 1 and g.checkpoint.is_empty(),"flag is optional")
@@ -648,7 +789,7 @@ func verify_saves():
 	h.tick(.01)
 	check(h.has_checkpoint and g.coins == 25 and g.checkpoint.coins == 25,"pay exactly once")
 	h.fail()
-	scene(2.4)
+	verify_revival("You Died!")
 	check(h.stage == "travel" and g.coins == 25 and h.has_checkpoint,"restore paid checkpoint")
 	check(g.perfect.returns_left == 2 and g.checkpoint.returns_left == 2,"first failure uses one revival")
 	h.snapshot()
@@ -656,7 +797,7 @@ func verify_saves():
 	check(g.perfect.returns_left == 2,"another flag and continuing preserve the revival count")
 	for remaining in [1,0]:
 		h.fail()
-		scene(2.4)
+		verify_revival("You Died!")
 		check(h.stage == "travel" and g.perfect.returns_left == remaining and h.has_checkpoint == (remaining > 0),"revivals remaining %d" % remaining)
 	g.hero.position = g.story.local(Home.GATE + Vector2(0.,Home.DISTANCE*.5))
 	h.tick(.01)
@@ -701,6 +842,18 @@ func verify_saves():
 	invalid = g.checkpoint.duplicate(true)
 	invalid.step = 0
 	check(not Home.valid_save(invalid),"ignore legacy automatic opening saves")
+	invalid.step = 4
+	check(not Home.valid_save(invalid),"new runs cannot buy a fourth checkpoint")
+	for step in [4,5]:
+		var old: Dictionary = g.checkpoint.duplicate(true)
+		old.version = 1
+		old.step = step
+		old.position = Home.GATE + Vector2(0.,190. if step == 4 else 16.)
+		check(Home.valid_save(old),"old late checkpoint still accepted")
+		g.checkpoint = old
+		g.continue_home()
+		h.tick(.01)
+		check(h.checkpoint_index == 3 and h.here().distance_to(old.position) < .01 and g.perfect.markers.is_empty(),"legacy location preserved without extra flags")
 	runner.press_key(KEY_ESCAPE)
 	g.finish_run()
 	check(g.mode == "title" and g.checkpoint.is_empty() and not has_continue_button(),"End run retires the bought checkpoint")

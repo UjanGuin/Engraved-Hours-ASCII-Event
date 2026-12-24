@@ -12,10 +12,18 @@ const GATE := START - Vector2(0., DISTANCE + 4.)
 const WAVE := [F.IRON, F.IRON, F.HEALER, F.IRON, F.IRON, F.IRON]
 const GATE_ANGLES := [-.98,.94,0.,-.51,.52,.16]
 const REINFORCEMENT_DELAY := 1.8
-const CHECKPOINTS := [730,555,375,190,4]
-const TOWERS := [802,633,427,246]
+const CHECKPOINTS := [675,450,225]
+const SAVE_VERSION := 2
+const LEGACY_FLAGS := 5
+const TOWERS := [854,802,752, 686,633,580, 531,479,427, 349,297,246, 158,104,50]
+const TOWER_VISIBILITY := 70.
+const TOWER_LEAD := 26.
+const GATE_TOWER_DEPTH := 12.5
+const GATE_TOWER_SPREAD := 4.2
 const Tower = preload("res://arena/watchtower.gd")
-var tower: Tower
+var towers: Array[Tower] = []
+var road_sites := {}
+var fixed_sites := {}
 var warned_about_tower := false
 var exit_at := GATE
 var active := false
@@ -47,7 +55,8 @@ var saved_outfit := -1
 var saving_failed := false
 
 static func valid_save(data) -> bool:
-	if typeof(data) != TYPE_DICTIONARY or data.get("version") != 1: return false
+	if typeof(data) != TYPE_DICTIONARY or data.get("version") not in [1,SAVE_VERSION]: return false
+	var flag_limit := LEGACY_FLAGS if data.version == 1 else CHECKPOINTS.size()
 	var remaining_returns = data.get("returns_left",MAX_RETURNS)
 	if typeof(remaining_returns) != TYPE_INT or remaining_returns < 0 or remaining_returns > MAX_RETURNS: return false
 	for key in ["hard","perfect","blossom","pistol","equipped","knives","prayer","intro"]:
@@ -62,7 +71,7 @@ static func valid_save(data) -> bool:
 	if typeof(data.get("cooldowns")) != TYPE_ARRAY or data.cooldowns.size() != 4: return false
 	for value in data.cooldowns:
 		if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value) or value < 0: return false
-	return not data.intro and data.step > 0 and data.step <= CHECKPOINTS.size() and data.sword < 6 and data.outfit < 4 and data.power >= 100. and data.power <= 200. and data.position.length() < 1000000.
+	return not data.intro and data.step > 0 and data.step <= flag_limit and data.sword < 6 and data.outfit < 4 and data.power >= 100. and data.power <= 200. and data.position.length() < 1000000.
 
 func transition(game):
 	g = game
@@ -79,9 +88,11 @@ func start(game, save := {}, carry := {}):
 	active = true
 	g.banked = true # The return's purse is settled once, with its completion record.
 	story.show()
-	tower = Tower.new()
-	story.add_child(tower)
-	tower.build(story)
+	for i in 2:
+		var tower := Tower.new()
+		story.add_child(tower)
+		tower.build(story)
+		towers.append(tower)
 	story.inside = true
 	story.guards_left = 0
 	story.gate_push = 0.
@@ -126,7 +137,8 @@ func start(game, save := {}, carry := {}):
 	g.encounters.next_pursuit = g.wave + 2
 	g.encounters.specialist = g.wave % 4
 	total_damage = save.get("damage",0.)
-	checkpoint_index = save.get("step",0)
+	# Keep the original saved position, including legacy flags four and five.
+	checkpoint_index = mini(save.get("step",0),CHECKPOINTS.size())
 	ally.rescues = save.get("rescues",0)
 	ally.blessings = save.get("blessings",0)
 	ally.prayer = save.get("prayer",true)
@@ -166,7 +178,8 @@ func start(game, save := {}, carry := {}):
 		g.message("Checkpoint restored  ·  %d revivals left" % g.perfect.returns_left,2.)
 
 func cleanup():
-	if tower: tower.queue_free()
+	for tower in towers: tower.queue_free()
+	towers.clear()
 	g.perfect.hide()
 	scenes.stop_music()
 	g.engraving.set_shader_parameter("encounter_detail",0.)
@@ -188,7 +201,7 @@ func snapshot():
 	if g.perfect.returns_left <= 0: return
 	has_checkpoint = true
 	var data := gear()
-	data.merge({"version":1,"hard":g.hard_mode,"perfect":g.perfect_mode,"position":here(),
+	data.merge({"version":SAVE_VERSION,"hard":g.hard_mode,"perfect":g.perfect_mode,"position":here(),
 		"step":checkpoint_index,"returns_left":g.perfect.returns_left,"elapsed":g.timer,"kills":g.kills,"coins":g.coins,"score":g.score,
 		"wave":g.wave,"damage":total_damage,"prayer":ally.prayer,"cooldowns":ally.cooldowns.duplicate(),
 		"rescues":ally.rescues,"blessings":ally.blessings,"dash":g.dash_cooldown,"hide":g.cooldown_left,
@@ -318,30 +331,83 @@ func limit_step(next: Vector3) -> Vector3:
 
 func shift(offset: Vector3):
 	story.lini.position -= offset
-	if tower and tower.visible: tower.position -= offset
+	for tower in towers:
+		if tower.visible: tower.position -= offset
 	ally.shift(offset)
 
-func tower_site(index: int) -> Vector2:
-	return GATE + Vector2(-2.45 if index%2 else 2.45,TOWERS[index]*DISTANCE/900.)
+func tower_in_view(site: Vector2) -> bool:
+	var base: Vector3 = story.local(site)
+	for height in [0., 2., 4., 6., 7.8]:
+		if g.camera.is_position_in_frustum(base+Vector3.UP*height): return true
+	return false
+
+func tower_site(index: int, at: Vector2) -> Vector2:
+	if fixed_sites.has(index): return road_sites[index]
+	# Use the same radial progress as the exit counter. Project the runner's
+	# heading onto this milestone, then anchor the base beside the projected path.
+	var radius: float = TOWERS[index]*DISTANCE/900.
+	var offset := at-GATE
+	var inward := -offset.normalized()
+	var heading: Vector2 = story.route(g.encounters.movement).normalized()
+	var ahead := -offset.dot(heading)
+	var chord_sq := radius*radius - pow(offset.cross(heading),2)
+	if heading.dot(inward) < .35 or chord_sq < 0.:
+		heading = inward
+		ahead = offset.length()
+		chord_sq = radius*radius
+	var crossing := at + heading*(ahead-sqrt(chord_sq))
+	var site := crossing + heading.orthogonal()*(2.45 if index%2 else -2.45)
+	# A turn during the approach can invalidate the first prediction. Correct
+	# only unseen sites. Once revealed, even backtracking cannot move them.
+	if road_sites.has(index):
+		var previous: Vector2 = road_sites[index]
+		if at.distance_to(previous) <= 9. or tower_in_view(previous):
+			fixed_sites[index] = true
+			return previous
+		if tower_in_view(site) or at.distance_to(site) < 7.:
+			fixed_sites[index] = true
+			return previous
+	if at.distance_to(site) <= 9. or tower_in_view(site): fixed_sites[index] = true
+	road_sites[index] = site
+	return site
+
+func place_tower(tower: Tower, site: Vector2):
+	var point: Vector3 = story.local(site)
+	if not tower.visible or not tower.position.is_equal_approx(point):
+		tower.position = point
+		tower.show()
+		tower.reset_physics_interpolation()
+	tower.animate(g.timer)
 
 func tick_towers(dt: float):
-	# The four sites are hundreds of units apart. Reuse one model during travel.
 	var at := here()
-	for i in TOWERS.size():
-		var site := tower_site(i)
-		if at.distance_squared_to(site) > 75.*75.: continue
-		tower.position = story.local(site)
-		if not tower.visible:
-			tower.show()
-			tower.reset_physics_interpolation()
-		tower.animate(g.timer)
-		if not warned_about_tower and at.distance_to(site) < 10.:
+	var entrance := GATE + Vector2(0.,GATE_TOWER_DEPTH)
+	# The last single tower leaves view before the gate pair enters it.
+	if at.distance_squared_to(entrance) <= TOWER_VISIBILITY*TOWER_VISIBILITY:
+		place_tower(towers[0], entrance - Vector2.RIGHT*GATE_TOWER_SPREAD)
+		place_tower(towers[1], entrance + Vector2.RIGHT*GATE_TOWER_SPREAD)
+	else:
+		towers[1].hide()
+		var found := false
+		var remaining_distance := at.distance_to(GATE)
+		for i in TOWERS.size():
+			if absf(remaining_distance-TOWERS[i]*DISTANCE/900.) > (TOWER_VISIBILITY if fixed_sites.has(i) else TOWER_LEAD): continue
+			var site := tower_site(i,at)
+			if at.distance_squared_to(site) > TOWER_VISIBILITY*TOWER_VISIBILITY: continue
+			place_tower(towers[0],site)
+			found = true
+			break
+		if not found: towers[0].hide()
+	story.draining = false
+	for tower in towers:
+		if not tower.visible: continue
+		var distance: float = g.hero.position.distance_to(tower.position)
+		if not warned_about_tower and distance < Tower.DRAIN_RANGE + 8.:
 			warned_about_tower = true
 			g.message("Stay clear of towers. Shields cannot stop their drain.",3.)
-		story.expose_player(tower.position,dt,false)
-		return
-	tower.hide()
-	story.draining = false
+		if distance > Tower.DRAIN_RANGE: continue
+		story.expose_player(tower.position,dt,false,Tower.DRAIN_RANGE)
+		if g.mode != "run": return
 
 func covers(source, companion: bool) -> bool:
 	if intangible(): return true
@@ -468,17 +534,13 @@ func tick_defence(dt: float):
 		scenes.music()
 
 func fail():
+	if stage == "failed": return
 	set_stage("failed",true)
 	g.audio.play("hurt")
-
-func retry_checkpoint():
-	if not has_checkpoint or g.perfect.returns_left <= 0 or g.checkpoint.is_empty():
-		g.finish_run()
-		return
-	g.checkpoint.returns_left = g.perfect.returns_left-1
-	var saved: bool = g.save_stats()
-	g.continue_home()
-	if not saved: g.message("Revival count could not be saved.",4.)
+	if has_checkpoint and g.perfect.returns_left > 0 and not g.checkpoint.is_empty():
+		g.perfect.start_revival()
+		g.checkpoint.returns_left = g.perfect.returns_left
+		saving_failed = not g.save_stats()
 
 func scene_tick(dt: float):
 	elapsed += dt

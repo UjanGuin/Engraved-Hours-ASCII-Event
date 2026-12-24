@@ -183,7 +183,9 @@ func tick(dt: float):
 			first = along
 			target = f
 			impact = hit
-		if target != null:
+		if game.home.active and game.home.ally.friendly_contact(start,start+ray*distance) < first:
+			game.home.ally.friendly_hit(game.sword_damage()+4.*game.UNIT)
+		elif target != null:
 			if game.home.stage == "first": game.home.weapon = "Pistol"
 			var damage: float = shot.aim.damage(target,impact,game.sword_damage()+4.*game.UNIT,game.maximum)
 			if game.hit_foe(target,damage,flat*.1): game.effects.mark(impact,flat)

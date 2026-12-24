@@ -113,10 +113,13 @@ func rebase():
 
 func begin_revival() -> bool:
 	if game.mode != "run" or game.story.king_released or returns_left == 0 or not checkpoint.is_finite(): return false
+	start_revival()
+	return true
+
+func start_revival():
 	game.mode = "reviving"
 	revival_time = 0.0
 	returns_left -= 1
-	return true
 
 func tick_revival(dt: float):
 	var before := revival_time
@@ -125,10 +128,23 @@ func tick_revival(dt: float):
 		game.audio.play("revival")
 	# Move the player while the light covers the whole screen.
 	if before < RETURN_AT and revival_time >= RETURN_AT:
-		return_to_flag()
+		if game.home.active:
+			# Restoring the pair resets this timer. Keep the remaining light fade
+			# and hold gameplay until the same resume point as Level I.
+			var elapsed := revival_time
+			var failed: bool = game.home.saving_failed
+			game.continue_home()
+			game.home.saving_failed = failed
+			revival_time = elapsed
+			game.mode = "reviving"
+		else:
+			return_to_flag()
 	if revival_time >= RESUME_AT:
 		game.mode = "run"
-		game.message("Back at the checkpoint  ·  %d revivals left" % returns_left, 2.5)
+		if game.home.active and game.home.saving_failed:
+			game.message("Revival count could not be saved.",4.)
+		else:
+			game.message("Back at the checkpoint  ·  %d revivals left" % returns_left, 2.5)
 
 func return_to_flag():
 	if returns_left == 0:

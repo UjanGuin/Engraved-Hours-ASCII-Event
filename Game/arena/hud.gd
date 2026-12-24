@@ -35,7 +35,8 @@ func _process(_dt: float):
 		light.material.set_shader_parameter("fade", smoothstep(run.RETURN_AT, run.RESUME_AT, now))
 
 func revival_caption(t: float) -> String:
-	if t >= Revival.DEATH_AT and t < Revival.DEATH_AT + Revival.CAPTION_DURATION: return "You Died!"
+	if t >= Revival.DEATH_AT and t < Revival.DEATH_AT + Revival.CAPTION_DURATION:
+		return "Lini has fallen" if game.home.active and game.home.ally.down() else "You Died!"
 	if t >= Revival.ENCOURAGEMENT_AT and t < Revival.RESOLVE_AT: return "I haven't given up yet!"
 	if t >= Revival.RESOLVE_AT and t < Revival.LIGHT_AT: return "I can do it!"
 	return ""

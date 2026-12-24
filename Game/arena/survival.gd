@@ -759,7 +759,8 @@ func add_foe(kind: int, p: Vector3, scale_override := 0.0):
 
 func body_fits(actor: Node3D, p: Vector3) -> bool:
 	if home.active and p.distance_squared_to(story.lini.position) < 1.6: return false
-	if home.active and home.tower and home.tower.visible and p.distance_to(home.tower.position) < home.Tower.RADIUS+BODY_RADIUS*actor.scale.x: return false
+	for tower in home.towers:
+		if tower.visible and p.distance_to(tower.position) < home.Tower.RADIUS+BODY_RADIUS*actor.scale.x: return false
 	if shield > 0:
 		for pane in [frost_shield,split_shield]:
 			if pane.visible and pane.overlaps_body(p,BODY_RADIUS*actor.scale.x): return false
@@ -787,19 +788,19 @@ func move_fighter(actor: Node3D, motion: Vector3):
 				if hit.d < first:
 					first = hit.d
 					normal = hit.normal
-		var start := -2 if home.active else -1
-		if home.active and home.tower and home.tower.visible: start = -3
+		var start := -2 - home.towers.size() if home.active else -1
 		for i in range(start, foes.size()):
 			if i >= 0 and foes[i].emerging > .56: continue
 			var other: Node3D
-			match i:
-				-3: other = home.tower
-				-2: other = story.lini
-				-1: other = hero
-				_: other = foes[i].body
+			if i < -2:
+				other = home.towers[-3-i]
+				if not other.visible: continue
+			elif i == -2: other = story.lini
+			elif i == -1: other = hero
+			else: other = foes[i].body
 			if other == actor: continue
 			# Reverse the sweep for a moving pane against a stationary body.
-			if i != -3 and shield > 0 and carried != null and carried.visible:
+			if i >= -2 and shield > 0 and carried != null and carried.visible:
 				var r := .42 if i == -2 else BODY_RADIUS*other.scale.x
 				var hit := carried.sweep(other.position,-motion,r)
 				if hit.d < first:
@@ -811,7 +812,7 @@ func move_fighter(actor: Node3D, motion: Vector3):
 			var radius:= BODY_RADIUS * (actor.scale.x + other.scale.x)
 			if home.active and (actor == story.lini or other == story.lini):
 				radius = .42 + BODY_RADIUS * (other.scale.x if actor == story.lini else actor.scale.x)
-			if i == -3: radius = home.Tower.RADIUS+body_radius
+			if i < -2: radius = home.Tower.RADIUS+body_radius
 			if home.stage in ["counter","lesson"] and (actor == hero or other == hero):
 				# Reserve space for the barrier before anyone raises it.
 				radius = maxf(radius,1.1)
@@ -1011,6 +1012,9 @@ func blade_contact(phase: float)->bool:
 			nearest=along
 			first=f
 			hit_spot=spot
+	if home.active and home.ally.friendly_contact(base,tip) < sqrt(nearest):
+		home.ally.friendly_hit(sword_damage() * (1.35 if home.ally.strength > 0. else 1.))
+		return true
 	if first==null: return false
 	var push:=hero.position.direction_to(first.body.position)
 	var damage := sword_aim.damage(first,hit_spot,sword_damage(),maximum)
@@ -1378,8 +1382,8 @@ func approach_direction(f, direction: Vector3) -> Vector3:
 	return (direction + side * clampf(dodge, -1.4, 1.4)).normalized()
 
 func footwork(f, delta: Vector3, gap: float, pace: float, dt: float):
-	if home.active and home.tower and home.tower.visible:
-		delta = home.tower.steer(f.body.position,delta,BODY_RADIUS*f.body.scale.x)
+	for tower in home.towers:
+		if tower.visible: delta = tower.steer(f.body.position,delta,BODY_RADIUS*f.body.scale.x)
 	if f.chilled > 0.: pace *= 1. - armoury.power_value() / 100.
 	var king: bool = f.role == "king"
 	var accel: float = 5.8 if king else [15., 12., 9.][f.tier]
@@ -1700,7 +1704,7 @@ func tick_run(dir: Vector3, dt: float):
 	if home.active and mode == "run": home.ally.detail.update(hero,home.ally.steps,dt)
 	update_shield_view()
 	if mode != "run": return
-	if home.stage == "travel":
+	if home.stage in ["travel","defend"]:
 		home.tick_towers(dt)
 		if mode != "run": return
 	var brush := bushes.brush_at(hero.position, timer)

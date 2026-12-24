@@ -100,12 +100,21 @@ func wave(game) -> bool:
 				break
 	elif not due and budget >= 5 and game.wave % 4 == 0:
 		kind = F.MEDIUM
-	# Send one soldier at a time. Slower ranks can only intercept a runner from ahead.
+	# On the return road, spend a medium soldier's two points on a light pair.
+	# Keep alternate medium waves and avoid double spawns at low power.
+	var pair: bool = (game.home.active and game.home.stage == "travel" and not due
+		and (kind == F.LIGHT or game.wave % 8 == 0)
+		and budget >= 2 and game.foes.size() + 2 <= LIMIT and game.power >= game.maximum * .36)
+	if pair: kind = F.LIGHT
 	var ray := Vector3.FORWARD.rotated(Vector3.UP, game.run_rng.randf() * TAU)
 	if movement.length() > 1.:
 		var flank := 1. if game.wave % 2 == 0 else -1.
 		ray = movement.normalized().rotated(Vector3.UP, flank * game.run_rng.randf_range(.06, .17))
 	game.add_foe(kind, game.offscreen_enemy_spawn(ray))
+	if pair:
+		# Intercept from opposite flanks while moving, or two bearings at rest.
+		var other := ray.rotated(Vector3.UP,-.38 if movement.length() > 1. else PI*.65)
+		game.add_foe(F.LIGHT, game.offscreen_enemy_spawn(other))
 	game.wave += 1
 	return true
 
