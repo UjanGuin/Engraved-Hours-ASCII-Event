@@ -115,7 +115,8 @@ func start(game, save := {}, carry := {}):
 	if g.armoury.levels[start_weapon] <= 0: start_weapon = original_weapon
 	g.armoury.equipped = start_weapon
 	g.armoury.progress = data.get("progress",0)
-	g.apply_costume(data.get("outfit",saved_outfit))
+	var outfit: int = data.get("outfit",saved_outfit)
+	g.apply_costume(outfit if g.armoury.outfit_levels[outfit] > 0 else saved_outfit)
 	g.skin.apply(g.armoury)
 	g.maximum = data.get("power",g.MAX_POWER)
 	g.power = g.maximum

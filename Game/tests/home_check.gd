@@ -833,6 +833,7 @@ func verify_saves():
 	scene(2.4)
 	check(g.mode == "title" and g.checkpoint.is_empty(),"fourth failure ends the run")
 	travel(1)
+	g.armoury.outfit_levels[g.Outfits.SUIT] = 1
 	g.apply_costume(g.Outfits.SUIT)
 	g.coins = 81
 	g.pistol.owned = true

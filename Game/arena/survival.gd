@@ -197,6 +197,7 @@ func load_stats(path := STATS_FILE):
 	var saved = cfg.get_value("run","home",{})
 	checkpoint = saved if ReturnJourney.valid_save(saved) else {}
 	armoury.read_config(cfg)
+	costume_index = armoury.outfit_equipped
 	if not cfg.has_section_key("armoury","coins"): save_stats(path)
 
 func save_stats(path := STATS_FILE) -> bool:
@@ -447,8 +448,21 @@ func apply_costume(index: int):
 	for i in costume_parts.size():
 		for part in costume_parts[i]: part.visible = i == costume_index
 
+func outfit_power(kind: int) -> float:
+	if costume_index != kind: return 0.
+	var rank: int = armoury.outfit_levels[kind]
+	return Outfits.POWERS[kind][rank-1] if rank > 0 else 0.
+
+func run_speed() -> float:
+	return 4.8 * (1. + outfit_power(Outfits.RANGER)*.01)
+
 func cycle_outfit(step: int):
-	apply_costume(costume_index + step)
+	var next := costume_index
+	for i in COSTUME_NAMES.size():
+		next = posmod(next + step,COSTUME_NAMES.size())
+		if armoury.outfit_levels[next] > 0: break
+	if next == costume_index or not armoury.outfit_transact(next,false,save_stats): return
+	apply_costume(next)
 	outfit_label.text = COSTUME_NAMES[costume_index]
 
 func outfit_arrow(step: int) -> Button:
@@ -472,6 +486,8 @@ func create_outfit_controls():
 	ui.stretch(outfit_controls, ui.layer)
 	outfit_prev = outfit_arrow(-1)
 	outfit_next = outfit_arrow(1)
+	outfit_next.visible = armoury.outfit_levels.count(0) < COSTUME_NAMES.size()-1
+	outfit_prev.visible = outfit_next.visible
 	outfit_label = ui.text(COSTUME_NAMES[costume_index], 22, ui.PALE, ui.serif)
 	outfit_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outfit_label.add_theme_color_override("font_outline_color", Color("#05080b"))
@@ -500,7 +516,7 @@ func update_outfit_controls(cursor: Vector2, dt: float):
 	outfit_next.position = (center + Vector2(distance, 0) - outfit_next.size*.5).round()
 	outfit_label.position = Vector2(center.x - outfit_label.size.x*.5, feet.y + 32.).round()
 	# On narrower screens the buttons can sit inside the projected dress.
-	if outfit_prev.get_rect().has_point(cursor) or outfit_next.get_rect().has_point(cursor): return
+	if outfit_prev.visible and (outfit_prev.get_rect().has_point(cursor) or outfit_next.get_rect().has_point(cursor)): return
 	if dress.has_point(cursor):
 		facing = -hero.basis.z
 		face(hero, aim_direction(cursor), dt)
@@ -904,6 +920,7 @@ func strike(cursor := Vector2.INF):
 	var direction := sword_aim.direction(hero.position) if sword_aim.target else attack_direction(3.,cursor)
 	cut.begin(hero,direction,sword_aim.point)
 	if home.active and home.ally.speed > 0.: cut.duration /= 1.30
+	cut.duration /= 1. + outfit_power(Outfits.GUARD)*.01
 	swing = cut.duration
 	cut_landed = false
 	hit_pause = 0.
@@ -1049,7 +1066,7 @@ func blade_contact(phase: float)->bool:
 		home.pass_through()
 		cut_landed = true
 		return false
-	if armoury.strike(self,first,damage,push*.26): effects.mark(hit_spot,push)
+	if armoury.strike(self,first,damage,push*.26*(1. + outfit_power(Outfits.SCOUT)*.01)): effects.mark(hit_spot,push)
 	return true
 
 func sword_damage() -> float:
@@ -1132,7 +1149,7 @@ func stealth(dir: Vector3, dt: float):
 	if t == 1.0 and not hidden_now:
 		hidden_now = true
 		rest = 0.
-		hidden_left = HIDDEN_SECONDS
+		hidden_left = maxf(HIDDEN_SECONDS,outfit_power(Outfits.DESERT))
 		cooldown_left = CAMOUFLAGE_COOLDOWN
 		last_seen = hero.position
 		for f in foes:
@@ -1505,7 +1522,9 @@ func enemy_turn(f, dt: float):
 	var pace: float = 1.1 if hidden_now and not f.targeting_lini else Fighter.PACE[f.kind]
 	var gap := 1.35
 	if home.stage == "first": pace = 2.4
-	if f.fast() and not hidden_now: gap = .1 if f.flank_left > 0. else 1.1
+	if f.fast() and not hidden_now:
+		gap = .1 if f.flank_left > 0. else 1.1
+		if home.stage != "first": pace = maxf(pace,run_speed()+.55)
 	if ready and f.fast():
 		delta = victim - f.body.position
 		# A running slash does not require the pursuer to come to a full stop.
@@ -1632,7 +1651,7 @@ func dash(dir:Vector3):
 	reveal()
 	dash_direction=dir.normalized() if not dir.is_zero_approx() else facing
 	dash_left=DASH_TIME
-	dash_cooldown=DASH_COOLDOWN
+	dash_cooldown = DASH_COOLDOWN - outfit_power(Outfits.SUIT)
 	if armoury.equipped == Armoury.DUSK and not pistol.equipped:
 		dash_cooldown -= armoury.power_value()
 
@@ -1690,9 +1709,10 @@ func tick_run(dir: Vector3, dt: float):
 	dash_left-=burst
 	var before:=hero.position
 	if burst>0.: move_fighter(hero,dash_direction*19.*burst)
-	move_fighter(hero,dir*4.8*(dt-burst))
+	var pace := run_speed()
+	move_fighter(hero,dir*pace*(dt-burst))
 	var speed:Vector3=(hero.position-before)/maxf(dt,.00001)
-	encounters.movement = encounters.movement.lerp(speed.limit_length(4.8), 1. - exp(-12. * dt))
+	encounters.movement = encounters.movement.lerp(speed.limit_length(pace), 1. - exp(-12. * dt))
 	for key in exhausted.keys():
 		if exhausted[key] <= timer:
 			exhausted.erase(key)
@@ -1716,7 +1736,7 @@ func tick_run(dir: Vector3, dt: float):
 		elif dir != Vector3.ZERO:
 			facing = dir
 			face(hero, facing, dt)
-	var ground_speed := minf(speed.length(), 4.8)
+	var ground_speed := minf(speed.length(), pace)
 	stride += ground_speed * dt * (10.0 / 4.8)
 	var local_speed := hero.basis.inverse() * speed
 	var movement := Vector2(local_speed.x, -local_speed.z).limit_length(4.8) / 4.8
@@ -1754,7 +1774,7 @@ func tick_run(dir: Vector3, dt: float):
 	if waves_allowed: encounters.tick(self, dt)
 	rest = maxf(0.0, rest - dt)
 	if rest <= 0.0:
-		var recovery_rate := lerpf(6.0, 4.8, ground_speed / 4.8)
+		var recovery_rate := lerpf(6.0, 4.8, ground_speed / pace)
 		power = minf(maximum, power + recovery_rate * UNIT * dt)
 	for f in foes:
 		enemy_turn(f, dt)

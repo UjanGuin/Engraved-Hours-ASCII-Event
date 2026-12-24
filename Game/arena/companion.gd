@@ -292,7 +292,7 @@ func tick(dt: float):
 	if avoiding: pace = 3.25
 	elif defending or pending >= 0: pace = 5.6
 	if following:
-		pace = 4.8 + 1.85*smoothstep(1.8,2.95,gap)
+		pace = g.run_speed() + 1.85*smoothstep(1.8,2.95,gap)
 	var before: Vector3 = actor.position
 	# Walk around bodies instead of snapping to a later point on the trail.
 	var delta := destination-before

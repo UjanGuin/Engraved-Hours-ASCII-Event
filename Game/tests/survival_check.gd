@@ -49,6 +49,7 @@ func verify():
 	expect(not AudioServer.is_bus_mute(0),"Sound button restores game audio")
 	g.title_screen()
 	verify_play_counts()
+	verify_outfit_perks()
 	verify_title_angles()
 	verify_armoury()
 	verify_shield_shop()
@@ -217,6 +218,25 @@ func verify_armoury():
 	var store = g.ui.layer
 	store.cards[1].pressed.emit()
 	expect(g.mode == "store" and store.buy.disabled, "Wallet opens the store and disables unaffordable items")
+	store.switch_tab(store.OUTFITS)
+	store.cards[3].pressed.emit()
+	expect(store.cards.size() == 5 and store.buy.disabled and not inventory.outfit_transact(3,false,g.save_stats),"Locked outfits require payment")
+	inventory.balance = 25500
+	expect(not inventory.outfit_transact(3,true,func(): return false) and inventory.balance == 25500 and inventory.outfit_levels[3] == 0,"Outfit save rollback")
+	store.render()
+	store.buy.pressed.emit()
+	store.equip.pressed.emit()
+	for rank in 3:
+		if rank: store.buy.pressed.emit()
+		expect(is_equal_approx(g.run_speed(),4.8*(1.+.15*(rank+1))),"Ranger speed by rank")
+	expect(store.buy == null and inventory.balance == 0,"Ranger price and cap")
+	var saved := ConfigFile.new()
+	inventory.write_config(saved)
+	var copy = inventory.get_script().new()
+	copy.read_config(saved)
+	expect(copy.outfit_levels[3] == 3 and copy.outfit_equipped == 3,"Outfit save round trip")
+	inventory.read_config(ConfigFile.new())
+	g.apply_costume(0)
 	expect(not inventory.transact(1,false,g.save_stats), "Unowned swords cannot be equipped")
 	press_key(KEY_ESCAPE)
 	expect(g.mode == "title", "Escape closes the armoury")
@@ -720,7 +740,50 @@ func travel(metres: float, lateral: float):
 	g.tick_run(Vector3.ZERO, 1.0 / 120.0)
 	g.camera_view(1.0, true)
 
+func verify_outfit_perks():
+	expect(not g.outfit_next.visible and not g.outfit_prev.visible,"Starter has no locked preview arrows")
+	for rank in range(1,4):
+		practice()
+		g.armoury.outfit_levels.fill(rank)
+		g.apply_costume(g.Outfits.DESERT)
+		g.holding_camo = true
+		g.stealth(Vector3.ZERO,1.)
+		expect(g.hidden_now and g.hidden_left == 5.+rank,"Desert duration at rank %d" % rank)
+		g.stealth(Vector3.ZERO,5.+rank)
+		expect(not g.hidden_now,"Desert camouflage expires")
+		g.apply_costume(g.Outfits.SUIT)
+		g.strike()
+		var base: float = g.Cut.DURATION + .126*absf(g.cut.turn)/PI
+		expect(is_equal_approx(g.swing,base),"Suit keeps base sword speed")
+		g.dash(Vector3.RIGHT)
+		expect(g.dash_cooldown == 7.-rank,"Suit dash recovery at rank %d" % rank)
+		g.dash_left = 0.
+		g.dash_cooldown = 0.
+		g.armoury.equipped = g.Armoury.DUSK
+		g.armoury.levels[g.Armoury.DUSK] = rank
+		g.dash(Vector3.RIGHT)
+		expect(g.dash_cooldown == 7.-rank-g.armoury.power_value(),"Suit stacks with Duskwing")
+		g.armoury.equipped = g.Armoury.STEEL
+		g.armoury.levels[g.Armoury.DUSK] = 0
+		g.dash_left = 0.
+		g.swing = 0.
+		g.apply_costume(g.Outfits.GUARD)
+		g.strike()
+		base = g.Cut.DURATION + .126*absf(g.cut.turn)/PI
+		expect(is_equal_approx(g.swing,base/(1.05+.15*rank)),"Guard swing rate at rank %d" % rank)
+		g.swing = 0.
+		g.pistol.owned = true
+		g.pistol.ammo = 2
+		g.pistol.fire()
+		expect(is_equal_approx(g.pistol.cooldown,g.pistol.INTERVAL*(.95-.15*rank)),"Guard recovery at rank %d" % rank)
+		g.apply_costume(0)
+		expect(g.outfit_power(0) == 25.*(rank-1) and g.run_speed() == 4.8,"Scout knockback and no stacked speed")
+		g.title_screen()
+	g.armoury.outfit_levels = [1,0,0,0,0]
+
 func verify_title_angles():
+	g.armoury.outfit_levels = [1,1,0,0,1]
+	g.title_screen()
 	var center: Vector2 = g.screen_pos(g.hero.position + Vector3.UP * g.PLAYER_CENTER)
 	for direction in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
 		var cursor: Vector2 = center + direction * 110.0
@@ -1231,6 +1294,13 @@ func run(host, args: PackedStringArray):
 	if args.has("--benchmark"): result = await bench(args.has("--home"))
 	elif args.has("--arena-preview"):
 		g.set_physics_process(false)
+		if args.has("--outfit-store"):
+			g.open_store()
+			g.ui.layer.switch_tab(2)
+			g.ui.layer.select_sword(2)
+			await capture(path + "-store.png")
+			get_tree().quit()
+			return
 		if args.has("--outfits"):
 			g.set_process(false)
 			g.ui.hide()

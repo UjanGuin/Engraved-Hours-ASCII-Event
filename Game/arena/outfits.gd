@@ -1,7 +1,17 @@
 extends RefCounted
 
 const NAMES := ["Night Scout", "Royal Guard", "Desert Wanderer", "Forest Ranger", "Midnight Suit"]
-const SUIT := 4
+enum { SCOUT, GUARD, DESERT, RANGER, SUIT }
+const COLORS := [Color("#ccd4de"), Color("#ff9289"), Color("#ffcc78"), Color("#7ee5b2"), Color("#afbfff")]
+const PRICES := [[0,2500,4500],[7000,4000,6000],[8500,5000,7500],[10500,6500,8500],[5500,3000,5000]]
+const POWERS := [[0,25,50],[20,35,50],[6,7,8],[15,30,45],[1,2,3]]
+const TEXT := [
+	"Sword hits push enemies back %d%% farther.",
+	"Sword rate +%d%%. Pistol recovery time drops by the same percentage.",
+	"Stand still and hold G to hide for up to %d seconds.",
+	"Run %d%% faster in any direction.",
+	"Reduce dash cooldown by %d s. Stacks with Duskwing."
+]
 const WOOL := Color("#2e313d")
 const SATIN := Color("#768296")
 const TROUSER := Color("#393d48")

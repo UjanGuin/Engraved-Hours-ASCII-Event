@@ -11,7 +11,12 @@ const CONTENT := Vector2(1260,764)
 var game
 var inventory: A
 var selected := 0
-var shields := false
+const O = preload("res://arena/outfits.gd")
+const VIEWS = preload("res://arena/outfit_views.png")
+enum { SWORDS, SHIELDS, OUTFITS }
+var tab := SWORDS
+var shields: bool:
+	get: return tab == SHIELDS
 var sheet: Control
 var cards: Array[Button] = []
 var buy: Button
@@ -22,7 +27,7 @@ static func add_wallet(host):
 	var value := str(host.armoury.balance)
 	var wallet: Button = host.ui.button(host.ui.layer,value,host.open_store)
 	wallet.name = "Wallet"
-	wallet.tooltip_text = "Sword shop"
+	wallet.tooltip_text = "Armoury"
 	wallet.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wallet.add_theme_font_size_override("font_size",18)
 	wallet.add_theme_color_override("font_color",GOLD)
@@ -81,6 +86,14 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, primar
 	return b
 
 func art(parent: Control, index: int, rect: Rect2, large := false):
+	if tab == OUTFITS:
+		var portrait := Control.new()
+		portrait.position = rect.position
+		portrait.size = rect.size
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		parent.add_child(portrait)
+		portrait.draw.connect(draw_outfit.bind(portrait,index,large))
+		return
 	if shields:
 		var emblem := Control.new()
 		emblem.position = rect.position
@@ -113,11 +126,12 @@ func render():
 	sheet.draw.connect(Art.coin.bind(sheet,Vector2(CONTENT.x-amount_width-19.,22.),10.))
 	label(sheet,amount,Rect2(1000,0,260,44),18,GOLD,ui.mono,HORIZONTAL_ALIGNMENT_RIGHT)
 	label(sheet,"Armoury",Rect2(0,61,700,72),56,PAPER,ui.serif)
-	button(sheet,Rect2(0,136,145,44),"Swords",switch_tab.bind(false),not shields)
-	button(sheet,Rect2(154,136,145,44),"Shields",switch_tab.bind(true),shields)
+	button(sheet,Rect2(0,136,145,44),"Swords",switch_tab.bind(SWORDS),tab == SWORDS)
+	button(sheet,Rect2(154,136,145,44),"Shields",switch_tab.bind(SHIELDS),shields)
+	button(sheet,Rect2(308,136,145,44),"Outfits",switch_tab.bind(OUTFITS),tab == OUTFITS)
 	if shields:
-		button(sheet,Rect2(324,136,420,44),"Use standard shield",standard_shield).disabled = inventory.shield_equipped == -1
-	for i in A.NAMES.size(): make_card(i)
+		button(sheet,Rect2(462,136,282,44),"Use standard shield",standard_shield).disabled = inventory.shield_equipped == -1
+	for i in names().size(): make_card(i)
 	details()
 
 func make_card(i: int):
@@ -163,6 +177,9 @@ func details():
 	if lvl < A.MAX_LEVEL:
 		var values: Array = A.SHIELD_POWERS[selected] if shields else A.POWERS[selected]
 		var units := ["s","s","%","s","°","s"] if shields else ["s","%","s"," HP"," damage","%"]
+		if tab == OUTFITS:
+			values = O.POWERS[selected]
+			units = ["%","%","s","%","s"]
 		next = "Lv %d  %s%s   →   Lv %d  %s%s" % [current,values[current-1],units[selected],current+1,values[current],units[selected]]
 	if shields and selected == 5:
 		for slot in 2:
@@ -189,7 +206,7 @@ func details():
 		var rect := Rect2(194,578,240,56) if lvl else Rect2(32,578,402,56)
 		var action := "Upgrade" if lvl else "Buy"
 		var text := action + "    " + str(cost)
-		buy = button(panel,rect,text,purchase.bind(true),lvl==0 or inventory.equipped==selected)
+		buy = button(panel,rect,text,purchase.bind(true),lvl==0 or equipped()==selected)
 		buy.disabled = inventory.balance < cost
 		buy.add_theme_font_size_override("font_size",17)
 		var action_width: float = ui.mono.get_string_size(action,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
@@ -205,34 +222,56 @@ func select_sword(i: int):
 	cards[i].grab_focus()
 
 func purchase(upgrade: bool):
-	if not (inventory.shield_transact(selected,upgrade,game.save_stats) if shields else inventory.transact(selected,upgrade,game.save_stats)):
+	var success := false
+	match tab:
+		OUTFITS: success = inventory.outfit_transact(selected,upgrade,game.save_stats)
+		SHIELDS: success = inventory.shield_transact(selected,upgrade,game.save_stats)
+		SWORDS: success = inventory.transact(selected,upgrade,game.save_stats)
+	if not success:
 		warning.text = "Could not save. Your coins are safe."
 		return
-	game.skin.apply(inventory)
+	if tab == OUTFITS: game.apply_costume(inventory.outfit_equipped)
+	else: game.skin.apply(inventory)
 	game.audio.play("found" if upgrade else "bell")
 	render()
 	cards[selected].grab_focus()
 
 func levels() -> Array:
+	if tab == OUTFITS: return inventory.outfit_levels
 	return inventory.shield_levels if shields else inventory.levels
 
 func names() -> Array:
+	if tab == OUTFITS: return O.NAMES
 	return A.SHIELD_NAMES if shields else A.NAMES
 
 func colors() -> Array:
+	if tab == OUTFITS: return O.COLORS
 	return A.SHIELD_COLORS if shields else A.COLORS
 
 func equipped() -> int:
+	if tab == OUTFITS: return inventory.outfit_equipped
 	return inventory.shield_equipped if shields else inventory.equipped
 
 func price(index: int) -> int:
+	if tab == OUTFITS: return inventory.outfit_price(index)
 	return inventory.shield_price(index) if shields else inventory.price(index)
 
 func description(index: int, rank: int) -> String:
+	if tab == OUTFITS and index == O.SCOUT and rank == 1: return "Standard sword knockback. Upgrade to push enemies farther."
+	if tab == OUTFITS: return O.TEXT[index] % O.POWERS[index][rank-1]
 	return A.SHIELD_TEXT[index] % str(A.SHIELD_POWERS[index][rank-1]) if shields else inventory.description(index,rank)
 
-func switch_tab(value: bool):
-	shields = value
+func draw_outfit(canvas: Control, index: int, large: bool):
+	# A full front and back view in details, a closer portrait on the card.
+	var tint := Color(2.1,2.1,2.1)
+	if large:
+		for side in 2:
+			canvas.draw_texture_rect_region(VIEWS,Rect2(33+side*180,1,180,298),Rect2(index*300,side*540,300,497),tint)
+	else:
+		canvas.draw_texture_rect_region(VIEWS,Rect2(8,0,200,148),Rect2(index*300,12,300,222),tint)
+
+func switch_tab(value: int):
+	tab = value
 	selected = maxi(0,equipped())
 	render()
 

@@ -44,7 +44,15 @@ Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight ru
 
 ## Outfits and Armoury
 
-Move the cursor around the swordsman on the title screen to turn him. Click **<** or **>** to compare five outfits from the same angle. Choose Night Scout, Royal Guard, Desert Wanderer, Forest Ranger or Midnight Suit. Your choice carries into both modes and does not change your strength.
+Open **Armoury → Outfits** beside Shields to compare front and back views, buy upgrades and equip one perk. Night Scout is free. The other four outfits require a purchase, including on older profiles. On the title screen, hover over the swordsman to turn him. Use **<** or **>** to switch between owned outfits. Your selection is saved.
+
+| Outfit | Perk at levels 1 / 2 / 3 | Unlock | Upgrade to 2 | Upgrade to 3 |
+|---|---|---:|---:|---:|
+| Night Scout | Extra sword knockback by 0% / 25% / 50% | Free | 2,500 | 4,500 |
+| Royal Guard | Sword attack rate increases and pistol recovery time falls by 20% / 35% / 50% | 7,000 | 4,000 | 6,000 |
+| Desert Wanderer | Camouflage for 6 / 7 / 8 seconds | 8,500 | 5,000 | 7,500 |
+| Forest Ranger | Faster running by 15% / 30% / 45% | 10,500 | 6,500 | 8,500 |
+| Midnight Suit | Dash cooldown reduced by 1 / 2 / 3 seconds, stacking with Duskwing | 5,500 | 3,000 | 5,000 |
 
 Click the **coin** in the top-right corner to open the Armoury. Each profile starts with 50 coins. Practice and Level I deposit unspent coins when the run ends or you close the game. Level II keeps its own purse in the checkpoint until you escape.
 
@@ -127,7 +135,7 @@ You start with 100 power. Every four kills raise your maximum by 6.25, up to 200
 - Walk over a shield with **6 coins** to collect it. You can store several. An activated shield lasts for **three hits or seven seconds**, whichever comes first.
 - The pistol costs **25 coins** and comes with **20 rounds**. It sits a short distance to the right in Practice. In Face the Truth, look ahead and to the right along the route. When empty, find an ammo box to buy **10 rounds for 6 coins**.
 - Walk over the knife stand with **30 coins** to buy **three throwing knives**. Find it forward and left of spawn in Practice or near the start of the route in Face the Truth. One knife can defeat a basic enemy.
-- Camouflage lasts up to **three seconds** and recharges in **30 seconds**. Moving or attacking reveals you.
+- Camouflage lasts up to **three seconds** by default or **6–8 seconds** with Desert Wanderer. It recharges in **30 seconds**. Moving or attacking reveals you.
 
 ## Build from source
 

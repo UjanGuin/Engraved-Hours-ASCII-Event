@@ -36,6 +36,32 @@ var shield_levels := [0,0,0,0,0,0]
 var shield_equipped := -1
 var shield_targets := [3,7]
 
+const Outfits = preload("res://arena/outfits.gd")
+var outfit_levels := [1,0,0,0,0]
+var outfit_equipped := 0
+
+func outfit_price(index: int) -> int:
+	var rank: int = outfit_levels[index]
+	return 0 if rank == MAX_LEVEL else Outfits.PRICES[index][rank]
+
+func outfit_transact(index: int, purchase: bool, save: Callable) -> bool:
+	if index < 0 or index >= outfit_levels.size(): return false
+	var rank: int = outfit_levels[index]
+	var previous := outfit_equipped
+	var cost := outfit_price(index) if purchase else 0
+	if purchase:
+		if cost <= 0 or cost > balance: return false
+		balance -= cost
+		outfit_levels[index] += 1
+	elif rank > 0:
+		outfit_equipped = index
+	else: return false
+	if save.call(): return true
+	balance += cost
+	outfit_levels[index] = rank
+	outfit_equipped = previous
+	return false
+
 func shield_power() -> float:
 	if shield_equipped < 0: return 0.
 	return SHIELD_POWERS[shield_equipped][shield_levels[shield_equipped]-1]
@@ -62,6 +88,11 @@ func shield_transact(index: int, purchase: bool, save: Callable) -> bool:
 	return false
 
 func read_config(cfg: ConfigFile):
+	for i in outfit_levels.size():
+		outfit_levels[i] = clampi(int(cfg.get_value("armoury","outfit_"+str(i),0)),1 if i == 0 else 0,MAX_LEVEL)
+	outfit_equipped = int(cfg.get_value("armoury","outfit_equipped",0))
+	if outfit_equipped < 0 or outfit_equipped >= outfit_levels.size() or outfit_levels[outfit_equipped] == 0:
+		outfit_equipped = 0
 	balance = maxi(0, int(cfg.get_value("armoury","coins",WELCOME_COINS)))
 	for i in KEYS.size():
 		var minimum := 1 if i == STEEL else 0
@@ -79,6 +110,9 @@ func read_config(cfg: ConfigFile):
 		if shield_targets[0] == shield_targets[1]: shield_targets[1] = -1
 
 func write_config(cfg: ConfigFile):
+	cfg.set_value("armoury","outfit_equipped",outfit_equipped)
+	for i in outfit_levels.size():
+		cfg.set_value("armoury","outfit_"+str(i),outfit_levels[i])
 	cfg.set_value("armoury","shield_equipped",shield_equipped)
 	cfg.set_value("armoury","shield_targets",shield_targets)
 	for i in 6:

@@ -5,6 +5,7 @@ const PRICE:= 25
 const SPEED:= 27.0
 const RANGE:= 9.0
 const INTERVAL:= 0.52
+var shot_interval := INTERVAL
 const PRACTICE_STALL := Vector2(38.0, 0.0)
 const PALACE_STALL_ROUTE := Vector2(11.0, 1260.0)
 const AMMO_PRICE:= 6
@@ -124,7 +125,8 @@ func fire(cursor := Vector2.INF):
 	var heading: Vector3 = aim.direction(game.hero.position) if aim.target else game.attack_direction(INF,cursor)
 	game.facing = heading
 	game.face(game.hero, heading, 1.0)
-	cooldown = INTERVAL
+	shot_interval = INTERVAL * (1. - game.outfit_power(game.Outfits.GUARD)*.01)
+	cooldown = shot_interval
 	var pitch_target: Vector3 = aim.point if aim.target else game.hero.position + heading*RANGE + Vector3.UP*1.68
 	if game.home.active and not game.hard_mode and not aim.target:
 		var nearest = game.nearest_foe()
@@ -148,7 +150,7 @@ func rebase(offset: Vector3):
 func tick(dt: float):
 	cooldown = maxf(0.0, cooldown - dt)
 	if equipped:
-		if cooldown < INTERVAL-.14:
+		if cooldown < shot_interval-.14:
 			elevation = move_toward(elevation,0.,dt*6.)
 			grip_rotation = grip_rotation.slerp(Quaternion(Vector3.RIGHT,-1.18),1.-exp(-24.*dt))
 		arm.rotation = Vector3(1.18 + elevation,0.,0.)
