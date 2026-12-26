@@ -19,7 +19,7 @@ const LEGACY_FLAGS := 5
 const TOWERS := [854,802,752, 686,633,580, 531,479,427, 349,297,246, 158,104,50]
 const TOWER_VISIBILITY := 70.
 const TOWER_LEAD := 26.
-const GATE_TOWER_DEPTH := 12.5
+const GATE_TOWER_DEPTH := 17.5
 const GATE_TOWER_SPREAD := 4.2
 const Tower = preload("res://arena/watchtower.gd")
 var towers: Array[Tower] = []
@@ -42,6 +42,7 @@ var defence := 0.
 var interrupt := 0.
 var defenders := 0
 var ambush_sent := false
+var iron_guards_sent := 0
 var next_defender := 0.
 var shield_queued := false
 var hold_time := 40.
@@ -486,6 +487,8 @@ func start_defence():
 
 func send_ambush():
 	# Only this first group can exceed the usual reinforcement limit.
+	defenders = 0
+	iron_guards_sent = 0
 	var count := 7 if g.hard_mode else 6
 	var gate: Vector3 = story.local(GATE)
 	for i in count:
@@ -500,8 +503,30 @@ func send_ambush():
 	story.start_lines(["Lini: I can open it. Protect me."])
 
 func reinforce_gate():
+	# Four Iron Guards arrive first. Replace fallen guards one at a time
+	# until seven have entered the final gate fight.
+	const FINAL_LIMIT := 4
+	const IRON_GUARD_TOTAL := 7
+	if iron_guards_sent < IRON_GUARD_TOTAL:
+		if elapsed < next_defender: return
+		if iron_guards_sent == 0 and g.foes.size() > 0: return
+		var active_iron: int = g.foes.filter(func(f): return f.kind == F.IRON).size()
+		if iron_guards_sent > 0 and active_iron >= FINAL_LIMIT: return
+		var count := mini(FINAL_LIMIT if iron_guards_sent == 0 else 1,IRON_GUARD_TOTAL-iron_guards_sent)
+		var gate: Vector3 = story.local(GATE)
+		for i in count:
+			var index := iron_guards_sent + i
+			var angle := lerpf(-1.17,1.17,float(index)/(IRON_GUARD_TOTAL-1))
+			var ray: Vector3 = story.forward.rotated(Vector3.UP,angle)
+			var point: Vector3 = gate + ray*(9. if index%2 else 10.)
+			if point.distance_to(g.hero.position) < 2.: point += ray*3.
+			g.add_foe(F.IRON,point)
+		iron_guards_sent += count
+		defenders += count
+		next_defender = elapsed + REINFORCEMENT_DELAY
+		return
 	# Emerging soldiers already occupy a slot. Never queue a backlog while full.
-	var limit := 4 if g.hard_mode else 3
+	var limit := 4
 	if g.foes.size() >= limit or elapsed < next_defender: return
 	var kind: int = WAVE[defenders % WAVE.size()]
 	if kind == F.HEALER and g.foes.any(func(f): return f.kind == F.HEALER):

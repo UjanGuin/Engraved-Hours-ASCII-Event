@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$SignTool,
     [Parameter(Mandatory)][string]$RcEdit,
     [string]$SigningThumbprint = '446F9F366BAEDA6BF9A2CAEF99099C7F1D647543',
-    [string]$Version = '7.7.0'
+    [string]$Version = '7.7.1'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -72,7 +72,10 @@ try {
     [IO.File]::WriteAllBytes("$setup.sig",$proof)
 } finally { $stream.Dispose(); $key.Dispose() }
 $zip = Join-Path $out 'EngravedHours-Windows-x64.zip'
-Compress-Archive -Path "$app/*" -DestinationPath $zip -Force
+$packageStage = Join-Path $stage 'portable'
+New-Item -ItemType Directory -Path $packageStage | Out-Null
+Copy-Item -Path "$app/*" -Destination $packageStage -Recurse -Force
+Compress-Archive -Path "$packageStage/*" -DestinationPath $zip -Force
 $hashes = foreach ($artifact in @($setup,"$setup.sig",$zip)) {
     '{0}  {1}' -f (Get-FileHash $artifact).Hash.ToLower(),(Split-Path $artifact -Leaf)
 }

@@ -32,7 +32,7 @@ Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight ru
 - Fifteen watchtowers appear along your route, even on detours. Once a tower appears, it stays in place. Two more flank the approach to the exit gate. Each drains only your power within 6 metres. Both can hit you between them, so keep moving until you reach Lini at the gate. The closer you get, the faster you lose power. Shields cannot block the drain. Steer clear or use camouflage.
 - At the gate, protect Lini for 40 seconds in Simple, 50 in Hard or 51 in Perfect. Each hit she takes interrupts her for two seconds. Right-click to use a shield from your inventory.
 - Finish any soldiers who followed you to the gate. Three Hunters then attack alongside three Shadow Scouts in Simple or four in Hard and Perfect.
-- Iron Guards and Healers keep arriving until the gate reaches 100%. After the opening ambush, the gate fight is capped at three soldiers in Simple or four in Hard and Perfect. Defeat the remaining soldiers and move beside Lini to escape. Your first escape earns 500 Armoury coins and a permanent golden sword trail. Later escapes still pay out your unspent field coins.
+- After the Hunter and Shadow Scout ambush is defeated, four Iron Guards arrive. As each one falls, another arrives until seven Iron Guards have entered the fight. The gate fight has up to four attackers at once. Defeat the remaining soldiers and move beside Lini to escape. Your first escape earns 500 Armoury coins and a permanent golden sword trail. Later escapes still pay out your unspent field coins.
 
 ### The long way home
 

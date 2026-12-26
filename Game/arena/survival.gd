@@ -869,7 +869,8 @@ func move_fighter(actor: Node3D, motion: Vector3):
 		if story_run:
 			var radius := .48 if companion else BODY_RADIUS * actor.scale.x
 			next = story.limit_motion(actor.position, next, radius, 0. if companion else Story.WALL_PADDING)
-		if home.active and actor == hero: next = home.limit_step(next)
+		if home.active and actor == hero and not (home.stage == "defend" and home.defence < home.hold_time):
+			next = home.limit_step(next)
 		actor.position = next
 		if first == 1.0: return
 		motion = (motion * (1.0 - first)).slide(normal)

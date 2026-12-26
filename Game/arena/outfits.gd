@@ -53,7 +53,7 @@ static func tunic(street, root: Node3D, index: int):
 	street.part(root,"box",Vector3(0,1.245,-.252),Vector3(.105,.105,.04),metal,Vector3(0,0,PI/4))
 
 static func guard(street, root: Node3D):
-	root.scale = Vector3(.88,1.,.90)
+	root.scale = Vector3(.88,1.02,.90)
 	const GOLD := Color("#eac17a")
 	const STEEL := Color("#56607a")
 	const RUBY := Color("#c44846")
@@ -90,6 +90,7 @@ static func wanderer(street, root: Node3D):
 	street.part(root,"cylinder",Vector3(0,1.82,0),Vector3(.76,.13,.66),TEAL,Vector3(.15,0,-.14))
 
 static func ranger(street, root: Node3D):
+	root.scale = Vector3(1.,1.1,1.)
 	const PINE := Color("#164541")
 	const JADE := Color("#338576")
 	const BRASS := Color("#d6b67a")
