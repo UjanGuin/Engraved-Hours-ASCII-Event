@@ -763,7 +763,7 @@ func verify_blessings():
 		if ally.detail.motes.multimesh.visible_instance_count > 0: lit = true
 		if ally.touch > 0.:
 			var palm: Vector3 = g.story.lini.hands[1].global_position
-			nearest = minf(nearest,palm.distance_to(g.hero.get_node("Body/OffArm").to_global(Vector3(0,-.5,-.03))))
+			nearest = minf(nearest,palm.distance_to(g.hero.get_node("Body/OffArm").to_global(Vector3(0,-g.ARM_LENGTH-.04,-.03))))
 	check(lit and ally.detail.motes.multimesh.visible_instance_count == 0,"hand particles appear and fade")
 	check(nearest < .16,"hand reaches player during blessing, gap %.3f" % nearest)
 	check(absf(g.power-g.maximum*.6) < .1 and ally.cast_delay > 0. and ally.cooldowns[0] > 26.,"automatic hand contact and healing")

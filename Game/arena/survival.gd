@@ -50,8 +50,15 @@ var rest:= 0.0
 const SHIELD_HITS:= 3
 const SHIELD_SECONDS:= 7.0
 const BODY_RADIUS:= 0.48
-const LEG_EXTENSION := .18
-const PLAYER_CENTER := 1.14 + LEG_EXTENSION * .5
+const LEG_EXTENSION := .47
+const TORSO_EXTENSION := .19
+const ARM_LENGTH := .64
+const SleeveJoints = preload("res://arena/sleeve_joints.gd")
+var sleeve_joints := SleeveJoints.new()
+var sleeve_rigs: Array[Node3D] = []
+var suit_height_adjusted := false
+const HEIGHT_GAIN := LEG_EXTENSION + TORSO_EXTENSION
+const PLAYER_CENTER := 1.14 + HEIGHT_GAIN * .5
 const HIDDEN_SECONDS:= 3.0
 const CAMOUFLAGE_FADE := .5
 var stored_shields:= 0
@@ -264,12 +271,30 @@ func setup_cast():
 		var mat: StandardMaterial3D = m.material_override
 		if not coat_colors.has(mat): coat_colors[mat] = mat.albedo_color
 	body.add_child(coat)
-	# Raise the hips and everything supported by them. Keep the boots planted
-	# and the arms and equipment at their original scale.
+	# Stretch clothing vertically about the hip. Translate the face and
+	# shoulder joints as a unit so weapons and facial features stay rigid.
 	for part: Node3D in body.get_children():
 		if part.name == "LegL" or part.name == "LegR":
 			part.scale.y = (part.position.y + LEG_EXTENSION) / part.position.y
+		elif part.name in ["Face","Hat","SwordArm","OffArm"]:
+			part.position.y += TORSO_EXTENSION
+		elif part != suit_legs[0][0] and part != suit_legs[1][0]:
+			var stretch := 1. + TORSO_EXTENSION / (1.69 - .83)
+			part.position.y = .83 + (part.position.y - .83) * stretch
+			part.scale.y *= stretch
 		part.position.y += LEG_EXTENSION
+	# Extend sleeves and move the hands and grips together. Keep the blade,
+	# pistol and hand meshes at their original proportions.
+	for arm_name in ["SwordArm", "OffArm"]:
+		var arm: Node3D = body.get_node(arm_name)
+		var reach_scale := ARM_LENGTH / .5
+		for piece: Node3D in arm.get_children():
+			piece.position.y *= reach_scale
+			if piece.name != "Sword" and not (piece is MeshInstance3D and piece.position.y < -.6):
+				piece.scale.y *= reach_scale
+			if piece is MeshInstance3D and piece.position.y < -.6:
+				piece.scale *= 1.1
+	setup_sleeve_joints(body)
 	apply_costume(costume_index)
 	street.add_child(effects)
 	street.add_child(pistol)
@@ -339,7 +364,7 @@ func title_screen():
 	hero.position = Vector3.ZERO
 	reveal()
 	hero.rotation.y = 2.6
-	zoom = 3.65
+	zoom = 4.2
 	for pickup in shops: pickup.hide()
 	clear_shield()
 	Cut.reset(hero)
@@ -396,6 +421,34 @@ func open_store():
 	ui.layer = shop
 	ui.stretch(shop,ui)
 
+func setup_sleeve_joints(body: Node3D):
+	for arm_name in ["SwordArm", "OffArm"]:
+		var arm: Node3D = body.get_node(arm_name)
+		# Replace the original single-piece sleeve, retaining the hand and grip.
+		if arm.get_child(0) is MeshInstance3D: arm.get_child(0).hide()
+		for i in costume_parts.size():
+			for old: Node3D in costume_parts[i].duplicate():
+				if old.get_parent() == arm:
+					old.hide()
+					costume_parts[i].erase(old)
+			var palette: Array = COSTUME_PALETTES[i]
+			var side := 1. if arm_name == "SwordArm" else -1.
+			var rig := sleeve_joints.create(arm, palette[0], palette[2], side)
+			costume_parts[i].append(rig)
+			sleeve_rigs.append(rig)
+			for mesh: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+				var mat: StandardMaterial3D = mesh.material_override
+				coat_colors[mat] = mat.albedo_color
+
+func update_sleeve_joints():
+	for rig in sleeve_rigs:
+		if not rig.visible: continue
+		var arm: Node3D = rig.get_parent()
+		var side := 1. if arm.name == "SwordArm" else -1.
+		var back := arm.basis.orthonormalized().inverse() * Vector3(side*.65,-.15,.8)
+		var pole := Vector3(side*.65,-.05,.8) + back * .35
+		sleeve_joints.pose(rig, Vector3(0,-ARM_LENGTH,-.03), pole)
+
 func build_costumes(body: Node3D):
 	for i in COSTUME_NAMES.size():
 		var outfit := Node3D.new()
@@ -413,7 +466,9 @@ func build_costumes(body: Node3D):
 				for leg_name in ["LegL","LegR"]:
 					var leg := body.get_node(NodePath(leg_name))
 					field_gear.append_array(leg.get_children())
-					suit_legs.append(Outfits.trousers(street,outfit,signf(leg.position.x)))
+					var joints := Outfits.trousers(street,body,signf(leg.position.x))
+					suit_legs.append(joints)
+					costume_parts[i].append(joints[0])
 			else:
 				Outfits.tunic(street, outfit, i)
 			for arm in ["OffArm", "SwordArm"]:
@@ -436,6 +491,16 @@ func build_costumes(body: Node3D):
 
 func apply_costume(index: int):
 	costume_index = posmod(index, COSTUME_NAMES.size())
+	# Midnight's tailored trousers use shorter bones. Lower its shoulders
+	# and jacket with the hips, keeping the head, hands and feet aligned.
+	var use_suit_height := costume_index == Outfits.SUIT
+	if use_suit_height != suit_height_adjusted:
+		var shift := -Outfits.SUIT_DROP if use_suit_height else Outfits.SUIT_DROP
+		var body: Node3D = hero.get_node("Body")
+		for node: Node3D in [body.get_node("Face"), body.get_node("SwordArm"),
+				body.get_node("OffArm"), costume_parts[Outfits.SUIT][0]]:
+			node.position.y += shift
+		suit_height_adjusted = use_suit_height
 	var palette: Array = COSTUME_PALETTES[costume_index]
 	for mat in costume_materials:
 		var role: int = costume_materials[mat]
@@ -472,7 +537,7 @@ func pose_suit(attack: float):
 			foot.z -= (.125 - side*foot.x)*.5
 			foot.x = side*.125
 		foot.y += lift*(.19+.065*cos(PI*t))
-		var hip := body.transform * Vector3(side*.17,.83+LEG_EXTENSION,0.)
+		var hip := body.transform * Vector3(side*.17,.83+LEG_EXTENSION-Outfits.SUIT_DROP,0.)
 		var pitch := -lift*(.27+.44*cos(PI*t))
 		# Roll over the toe at takeoff without driving the sole below the ground.
 		foot.y = maxf(foot.y,Outfits.ANKLE + maxf(-.29*sin(pitch),.13*sin(pitch)))
@@ -537,7 +602,7 @@ func create_outfit_controls():
 func update_outfit_controls(cursor: Vector2, dt: float):
 	# Project the spine, independent of the idle turn, so arrows stay still.
 	var feet := screen_pos(hero.position)
-	var head := screen_pos(hero.position + Vector3.UP * (2.7 + LEG_EXTENSION))
+	var head := screen_pos(hero.position + Vector3.UP * (2.7 + HEIGHT_GAIN))
 	var center := screen_pos(hero.position + Vector3.UP * PLAYER_CENTER)
 	var height := feet.y - head.y
 	var radius := height * .30
@@ -957,7 +1022,12 @@ func strike(cursor := Vector2.INF):
 	sword_aim = StrikeAim.new()
 	sword_aim.pick(self,cursor,3.)
 	var direction := sword_aim.direction(hero.position) if sword_aim.target else attack_direction(3.,cursor)
-	cut.begin(hero,direction,sword_aim.point)
+	var point := sword_aim.point
+	if not hard_mode and not sword_aim.target:
+		var nearest = nearest_foe()
+		if nearest and hero.position.distance_to(nearest.body.position) < 3.:
+			point = nearest.body.to_global(Vector3.UP * 1.65)
+	cut.begin(hero,direction,point)
 	if home.active and home.ally.speed > 0.: cut.duration /= 1.30
 	cut.duration /= 1. + outfit_power(Outfits.GUARD)*.01
 	swing = cut.duration
@@ -1439,7 +1509,7 @@ func enemy_cut(f, dt: float):
 		if king and (delta.length() > Story.BOSS_RANGE or f.aim.dot(delta.normalized()) < cos(Story.BOSS_ARC*.5)): continue
 		var contact := Geometry3D.get_closest_points_between_segments(
 			blade.to_global(Vector3.UP*.20),tip,victim+Vector3.UP*.50,
-			victim+Vector3.UP*(1.90+LEG_EXTENSION))
+			victim+Vector3.UP*(1.90+HEIGHT_GAIN))
 		if contact[0].distance_to(contact[1]) > .38 + .075 * f.body.scale.x: continue
 		f.landed = true
 		if king: story.danger.hide()
@@ -1908,6 +1978,7 @@ func _process(dt):
 			suit_travel = Vector3.ZERO
 			pose_suit(0.)
 		coat.update_motion(Vector3.ZERO, clock, dt)
+	update_sleeve_joints()
 	hud.queue_redraw()
 
 func resume_run():

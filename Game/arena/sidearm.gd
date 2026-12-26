@@ -45,7 +45,7 @@ func setup(host):
 	arm = game.hero.get_node("Body/SwordArm")
 	sword = arm.get_node("Sword")
 	held = game.street.pistol_model(arm)
-	held.position = Vector3(0, - 0.5, - 0.03)
+	held.position = sword.position
 	held.hide()
 
 func reset():

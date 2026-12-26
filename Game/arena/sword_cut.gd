@@ -168,7 +168,10 @@ static func idle_guard(blade: Node3D, owner: Node3D, game, dt: float, left := fa
 		var other: Node3D = game.story.lini if index == -2 else (game.hero if index == -1 else game.foes[index].body)
 		if other == owner or owner.position.distance_squared_to(other.position) > reach_sq: continue
 		var spine := other.position + Vector3.UP*.5
-		var crown := other.position + Vector3.UP*2.18*other.scale.y
+		var height: float = 2.34 * other.scale.y
+		if other == game.hero: height += game.HEIGHT_GAIN
+		elif other == game.story.lini: height = 2.78
+		var crown := other.position + Vector3.UP*height
 		var pair := Geometry3D.get_closest_points_between_segments(hilt,tip,spine,crown)
 		var clearance := pair[0].distance_to(pair[1]) - .42*other.scale.x
 		lift = maxf(lift,1.-smoothstep(.15,.56,clearance))

@@ -343,11 +343,11 @@ func tick(dt: float):
 		# Send blessings from cover rather than running into the blades.
 		if pending >= 0 and actor.position.distance_to(hero) <= 4.: cast(pending)
 		if touch > 0.:
-			reach(g.hero.get_node("Body/OffArm").to_global(Vector3(0,-.54,-.03)),dt)
+			reach(g.hero.get_node("Body/OffArm").to_global(Vector3(0,-g.ARM_LENGTH-.04,-.03)),dt)
 		else: relax(dt)
 	elif pending >= 0 or touch > 0.:
 		if not walking: g.face(actor,hero-actor.position,dt)
-		var hand: Vector3 = g.hero.get_node("Body/OffArm").to_global(Vector3(0,-.5,0))
+		var hand: Vector3 = g.hero.get_node("Body/OffArm").to_global(Vector3(0,-g.ARM_LENGTH,0))
 		reach(hand,dt)
 		if pending >= 0 and actor.position.distance_to(destination) < .32: cast(pending)
 	else: relax(dt)

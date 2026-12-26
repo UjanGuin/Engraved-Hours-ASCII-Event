@@ -1,5 +1,10 @@
 # Engraved Hours
 
+[![Latest release](https://img.shields.io/github/v/release/UjanGuin/Engraved-Hours-ASCII-Event)](https://github.com/UjanGuin/Engraved-Hours-ASCII-Event/releases/latest)
+[![MIT License](https://img.shields.io/github/license/UjanGuin/Engraved-Hours-ASCII-Event)](LICENSE)
+![Godot 4.5](https://img.shields.io/badge/Godot-4.5-478CBF?logo=godotengine&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-x64-0078D6?logo=windows&logoColor=white)
+
 [Official website](https://engraved-hours.ujan-sh.chatgpt.site)
 
 [![The Demon King and the swordsman outside the palace](docs/king.png)](https://raw.githubusercontent.com/UjanGuin/Engraved-Hours-ASCII-Event/main/docs/king.png)

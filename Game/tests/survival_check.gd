@@ -860,7 +860,7 @@ func verify_enemy_swings():
 			if f.landed and not clean_contact:
 				var contact := Geometry3D.get_closest_points_between_segments(
 					blade.to_global(Vector3.UP*.20),tip,g.hero.position+Vector3.UP*.50,
-					g.hero.position+Vector3.UP*(1.90+g.LEG_EXTENSION))
+					g.hero.position+Vector3.UP*(1.90+g.HEIGHT_GAIN))
 				clean_contact = contact[0].distance_to(contact[1]) <= .38 + .075*f.body.scale.x and not g.effects.drops.is_empty()
 			previous = tip
 			if not f.windup and f.cut_time == 0.: break

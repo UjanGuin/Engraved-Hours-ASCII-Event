@@ -329,7 +329,7 @@ func barrier(t: float, dt: float):
 		h.set_stage("awaken",true)
 		if h.weapon == "Knife":
 			knife = g.knives.knife_model(g.pistol.arm)
-			knife.position = Vector3(0,-.5,0)
+			knife.position = Vector3(0,-g.ARM_LENGTH,0)
 			knife.rotation.x = 1.3
 			g.pistol.sword.hide()
 			g.pistol.held.hide()

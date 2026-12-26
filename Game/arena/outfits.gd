@@ -117,7 +117,6 @@ static func wanderer(street, root: Node3D):
 	street.part(root,"cylinder",Vector3(0,1.82,0),Vector3(.76,.13,.66),TEAL,Vector3(.15,0,-.14))
 
 static func ranger(street, root: Node3D):
-	root.scale = Vector3(1.,1.1,1.)
 	const PINE := Color("#164541")
 	const JADE := Color("#338576")
 	const BRASS := Color("#d6b67a")
@@ -193,19 +192,18 @@ static func moonveil(street, root: Node3D):
 		street.part(root,"ball",Vector3(.089*cos(a),1.68+.089*sin(a),-.303),Vector3(.045,.045,.045),SILVER)
 	street.part(root,"box",Vector3(.029,1.68,-.309),Vector3(.055,.055,.033),Color("#8df9ee"),Vector3(0,0,PI/4))
 
-const THIGH := .452
-const SHIN := .443
+const SUIT_DROP := .10
+const THIGH := .55
+const SHIN := .535
 const ANKLE := .128
 
-static func trousers(street, root: Node3D, side: float):
+static func trousers(street, root: Node3D, side: float) -> Array[Node3D]:
 	var thigh := Node3D.new()
 	var knee := Node3D.new()
 	var ankle := Node3D.new()
 	root.add_child(thigh)
 	thigh.add_child(knee)
 	knee.add_child(ankle)
-	knee.position.y = -THIGH
-	ankle.position.y = -SHIN
 	shape(thigh,TROUSER,[Vector4(-.456,.116,.122,0),Vector4(-.393,.123,.141,-.008),
 		Vector4(-.225,.139,.157,0),Vector4(.08,.164,.175,0)])
 	street.part(knee,"ball",Vector3(0,0,-.009),Vector3(.238,.251,.272),TROUSER)
@@ -218,6 +216,14 @@ static func trousers(street, root: Node3D, side: float):
 	street.part(thigh,"box",Vector3(0,-.216,-.151),Vector3(.024,.334,.022),SATIN,Vector3(-.073,0,0))
 	street.part(knee,"box",Vector3(0,-.212,-.122),Vector3(.022,.26,.018),STITCH,Vector3(.024,0,0))
 	shape(knee,SATIN,[Vector4(-.375,.112,.137,0),Vector4(-.346,.111,.134,0)])
+	# Lengthen the trouser panels and seams in bone space before attaching shoes.
+	for segment: Node3D in [thigh,knee]:
+		var stretch := THIGH / .452 if segment == thigh else SHIN / .443
+		for part in segment.get_children():
+			if part is MeshInstance3D:
+				part.transform = part.transform.scaled(Vector3(1.,stretch,1.))
+	knee.position.y = -THIGH
+	ankle.position.y = -SHIN
 	street.part(ankle,"ball",Vector3(0,-.01,-.073),Vector3(.244,.201,.437),Color("#242232"))
 	street.part(ankle,"box",Vector3(0,-.1,-.064),Vector3(.224,.056,.386),Color("#594339"))
 	return [thigh,knee,ankle]
