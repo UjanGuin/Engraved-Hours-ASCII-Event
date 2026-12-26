@@ -240,6 +240,46 @@ func refresh_geometry(force := false):
 func gate_angle() -> float:
 	return OPEN_ANGLE * smoothstep(0.0, 1.0, gate_push)
 
+# Supporting planes of nearby masonry, in the same local world as the
+# fighters. Use the rendered sections so curved seams and hinges agree
+# with the camera even after the world origin moves.
+func blade_planes(actor: Node3D) -> Array[Plane]:
+	var result: Array[Plane] = []
+	var at := actor.position
+	var reach := 3.35 * actor.scale.x
+	var point := route(at + origin())
+	if absf(point.y - wall_depth(point.x)) < reach + GATE_HALF + 1.:
+		for section in wall_sections:
+			if section.visible and at.distance_squared_to(section.position.slide(Vector3.UP)) < (reach + 2.3) ** 2:
+				blade_box(result, at, reach, section.transform, Vector2(2.16, .5))
+		if absf(point.x) < POST_X + reach + 1.:
+			for i in 2:
+				var side := -1. if i == 0 else 1.
+				blade_box(result, at, reach, gate.transform.translated_local(Vector3.RIGHT * side * POST_X), POST_SIZE * .5)
+				var panel := gate.transform * doors[i].transform
+				# Include the raised braces on the courtyard face.
+				panel = panel.translated_local(Vector3(-side * GATE_HALF * .5, 0., .045))
+				blade_box(result, at, reach, panel, Vector2(GATE_HALF * .5, LEAF_DEPTH * .5 + .045))
+	if point.y >= MANSION.y - Palace.FRONT - reach:
+		for wall in mansion_walls:
+			blade_box(result, at, reach, Transform3D(mansion.basis, local(wall.get_center())), wall.size * .5)
+	if game.home.active:
+		for tower in game.home.towers:
+			if not tower.visible: continue
+			var offset: Vector3 = (at - tower.position).slide(Vector3.UP)
+			if offset.length() > reach + tower.RADIUS or offset.is_zero_approx(): continue
+			var outward := offset.normalized()
+			result.append(Plane(outward, tower.position + outward * tower.RADIUS))
+	return result
+
+static func blade_box(planes: Array[Plane], at: Vector3, reach: float, box_frame: Transform3D, half_size: Vector2):
+	var p := at * box_frame
+	var closest := Vector2(p.x, p.z).clamp(-half_size, half_size)
+	var surface := box_frame * Vector3(closest.x, p.y, closest.y)
+	var delta := at - surface
+	if delta.length_squared() <= reach * reach and not delta.is_zero_approx():
+		planes.append(Plane(delta.normalized(), surface))
+
 # Sweep against the entry faces of a box in its own axes. Retain the
 # tangential part of a step so walking along the wood never pins the player.
 static func slide_box(a: Vector2, b: Vector2, half_size: Vector2) -> Vector2:

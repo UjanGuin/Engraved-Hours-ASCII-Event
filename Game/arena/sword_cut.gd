@@ -103,6 +103,55 @@ const ARCS := [
 ]
 const DROP := [.065,.045,.105,.135,.09,.075,.09,.115]
 const BLADE_LENGTH := 1.83
+
+# Project the link onto the horizontal plane from the opposite pole.
+# In this frame a straight cut into a wall can slide smoothly up it,
+# without flipping sides as the tip crosses the wall normal.
+static func deflect(link: Vector3, normal: Vector3, minimum: float, bend: Vector3) -> Vector3:
+	var length := link.length()
+	if minimum <= -1.25 * length: return link
+	var height := link.dot(bend)
+	var flat := link.slide(bend) / maxf(.00001, length + height)
+	var depth := flat.dot(normal)
+	# Ease into the last 5% of reach instead of snapping at full extension.
+	var ratio := clampf(minimum / length, -.95, 1.)
+	var limit := ratio / (1. + sqrt(maxf(0., 1. - ratio * ratio)))
+	# A hand already inside the guard margin must bend back past vertical.
+	if ratio > 0.:
+		var side_sq := flat.slide(normal).length_squared()
+		limit = ratio * (1. + side_sq) / (1. + sqrt(maxf(0., 1. - ratio * ratio * (1. + side_sq))))
+	if depth >= limit: return link
+	var weight := smoothstep(-1.25, -1., minimum / length)
+	flat += normal * ((limit - depth) * weight)
+	var squared := flat.length_squared()
+	return (2. * flat + (1. - squared) * bend) * (length / (1. + squared))
+
+static func clear_walls(blade: Node3D, actor: Node3D, game):
+	if not game.story_run: return
+	var planes: Array[Plane] = game.story.blade_planes(actor)
+	if planes.is_empty(): return
+	var arm: Node3D = blade.get_parent()
+	var shoulder := arm.global_position
+	var hand := blade.global_position
+	var radius := actor.scale.x
+	var grip := hand - shoulder
+	var edge := blade.global_basis.y * BLADE_LENGTH
+	var frame := blade.global_basis.orthonormalized()
+	var adjusted := grip
+	for wall in planes:
+		# Account for the pommel and the full width of the crossguard.
+		adjusted = deflect(adjusted, wall.normal, .39 * radius - wall.distance_to(shoulder), Vector3.DOWN)
+	if not adjusted.is_equal_approx(grip):
+		var local := arm.global_basis.orthonormalized().inverse()
+		arm.quaternion *= Quaternion(local * grip.normalized(), local * adjusted.normalized())
+		hand = blade.global_position
+	var safe := edge
+	for wall in planes:
+		safe = deflect(safe, wall.normal, .14 * radius - wall.distance_to(hand), Vector3.UP)
+	if safe.is_equal_approx(edge) and adjusted.is_equal_approx(grip): return
+	var rotation := Quaternion(edge.normalized(), safe.normalized())
+	blade.quaternion = arm.global_basis.orthonormalized().get_rotation_quaternion().inverse() * rotation * frame.get_rotation_quaternion()
+
 # Raise the resting blade before it would enter a nearby torso. The
 # clearance is measured against the unmodified pose, so the guard cannot
 # oscillate between raised and lowered as soon as it clears the soldier.

@@ -121,13 +121,19 @@ const COSTUME_PALETTES := [
 	[Color("#67323a"), Color("#a64b43"), Color("#d4ad6c")],
 	[Color("#785434"), Color("#ad804b"), Color("#ddbd7b")],
 	[Color("#183d3c"), Color("#37746a"), Color("#b6d3ba")],
-	[Outfits.WOOL, Outfits.SATIN, Outfits.SHIRT]
+	[Outfits.WOOL, Outfits.SATIN, Outfits.SHIRT],
+	[Color("#29203e"), Color("#665499"), Color("#b7aaed")]
 ]
 const COSTUME_NAMES := Outfits.NAMES
 var field_gear: Array[Node3D] = []
 var costume_materials: Dictionary = {}
 var costume_parts: Array[Array] = []
 var costume_index := 0
+var suit_legs: Array[Array] = []
+var suit_cycle := 0.
+const SUIT_STRIDE := 1.72
+const SUIT_CONTACT := .42
+var suit_travel := Vector3.ZERO
 var outfit_controls: Control
 var outfit_label: Label
 var outfit_prev: Button
@@ -239,11 +245,10 @@ func setup_cast():
 	floor_mesh.material_override = slate
 	street.add_child(floor_mesh)
 	street.add_child(bushes)
-	hero = street.person(Color("#c9c7bd"), true, true)
+	hero = street.person(Color("#c9c7bd"), true, true, false)
 	var body:= hero.get_node("Body")
 
 	street.part(body.get_node("Hat"), "cylinder", Vector3(0, 2.17, 0), Vector3(1.31, 0.038, 1.06), Color("#f4e7ce"), Vector3(0, 0, - 0.07))
-	street.part(body, "box", Vector3(0.1, 1.97, - 0.215), Vector3(0.095, 0.027, 0.045), Color("#fce3ad"))
 	for leg_name in ["LegL", "LegR"]:
 		var leg:= body.get_node(NodePath(leg_name))
 		for y in [ - 0.29, - 0.49, - 0.61]:
@@ -392,10 +397,6 @@ func open_store():
 	ui.stretch(shop,ui)
 
 func build_costumes(body: Node3D):
-	# Mask, visor and boots belong only to the four field outfits.
-	for part in body.get_children():
-		if part is MeshInstance3D and part.mesh is BoxMesh and part.position.y > 1.8:
-			field_gear.append(part)
 	for i in COSTUME_NAMES.size():
 		var outfit := Node3D.new()
 		outfit.name = COSTUME_NAMES[i].replace(" ", "")
@@ -412,10 +413,7 @@ func build_costumes(body: Node3D):
 				for leg_name in ["LegL","LegR"]:
 					var leg := body.get_node(NodePath(leg_name))
 					field_gear.append_array(leg.get_children())
-					var pants := Node3D.new()
-					leg.add_child(pants)
-					costume_parts[i].append(pants)
-					Outfits.trousers(street,pants)
+					suit_legs.append(Outfits.trousers(street,outfit,signf(leg.position.x)))
 			else:
 				Outfits.tunic(street, outfit, i)
 			for arm in ["OffArm", "SwordArm"]:
@@ -433,6 +431,8 @@ func build_costumes(body: Node3D):
 			2: Outfits.wanderer(street, outfit)
 			3: Outfits.ranger(street, outfit)
 			Outfits.SUIT: Outfits.suit(street, outfit)
+			Outfits.VEIL: Outfits.moonveil(street, outfit)
+	Outfits.face(street,body)
 
 func apply_costume(index: int):
 	costume_index = posmod(index, COSTUME_NAMES.size())
@@ -447,6 +447,44 @@ func apply_costume(index: int):
 	coat.cloth.set_shader_parameter("outfit", costume_index)
 	for i in costume_parts.size():
 		for part in costume_parts[i]: part.visible = i == costume_index
+
+	if costume_index == Outfits.SUIT:
+		suit_cycle = 0.
+		suit_travel = Vector3.ZERO
+		pose_suit(0.)
+
+func pose_suit(attack: float):
+	var body: Node3D = hero.get_node("Body")
+	var moving := suit_travel.length()
+	var direction := suit_travel.normalized()
+	var to_body := body.transform.affine_inverse()
+	for i in 2:
+		var side := -1. if i == 0 else 1.
+		var phase := fposmod(suit_cycle + i*.5,1.)
+		# The planted shoe travels backwards at ground speed. On the return
+		# arc, match that velocity at lift-off and touchdown to avoid a snap.
+		var t := maxf(0.,(phase-SUIT_CONTACT)/(1.-SUIT_CONTACT))
+		var offset := SUIT_STRIDE*(SUIT_CONTACT*.5-phase+smoothstep(0.,1.,t))
+		var lift := sin(PI*t)*sin(PI*t)*moving
+		var foot := Vector3(side*.17,Outfits.ANKLE,side*.045) + direction*offset*moving
+		# Shorten lateral cross-steps before the shoes overlap.
+		if foot.x*side < .125:
+			foot.z -= (.125 - side*foot.x)*.5
+			foot.x = side*.125
+		foot.y += lift*(.19+.065*cos(PI*t))
+		var hip := body.transform * Vector3(side*.17,.83+LEG_EXTENSION,0.)
+		var pitch := -lift*(.27+.44*cos(PI*t))
+		# Roll over the toe at takeoff without driving the sole below the ground.
+		foot.y = maxf(foot.y,Outfits.ANKLE + maxf(-.29*sin(pitch),.13*sin(pitch)))
+		if attack > 0.:
+			var leg: Node3D = body.get_node("LegL" if i == 0 else "LegR")
+			var planted := hip - body.basis * leg.basis.y.normalized() * (hip.y-Outfits.ANKLE)
+			planted.y = Outfits.ANKLE
+			foot = foot.lerp(planted,attack)
+			pitch *= 1.-attack
+		Outfits.pose_leg(suit_legs[i],hip,foot,pitch)
+		var thigh: Node3D = suit_legs[i][0]
+		thigh.transform = to_body*thigh.transform
 
 func outfit_power(kind: int) -> float:
 	if costume_index != kind: return 0.
@@ -926,6 +964,15 @@ func strike(cursor := Vector2.INF):
 	cut_landed = false
 	hit_pause = 0.
 
+# Use the same constrained blade for hit tests, clash prediction and trails.
+func pose_cut(phase: float):
+	cut.apply_pose(hero, phase)
+	Cut.clear_walls(pistol.sword, hero, self)
+
+func pose_enemy_cut(f, phase: float):
+	Cut.enemy_pose(f, phase)
+	Cut.clear_walls(f.weapon(), f.body, self)
+
 func advance_cut(dt:float):
 	if swing<=0.: return
 	if pistol.equipped:
@@ -936,7 +983,7 @@ func advance_cut(dt:float):
 	hit_pause-=paused
 	var remaining:=dt-paused
 	# Restore the actual start of this arc after the walk cycle posed the arm.
-	cut.apply_pose(hero, 1.0 - swing / cut.duration)
+	pose_cut(1.0 - swing / cut.duration)
 	# Substeps keep the fast-moving tip from jumping over a thin target.
 	while remaining>.000001 and swing>0.:
 		var step:=minf(remaining,1./240.)
@@ -947,7 +994,7 @@ func advance_cut(dt:float):
 		var phase:=1.-swing/cut.duration
 		var blade: Node3D = pistol.sword
 		var previous_tip := sword_tip(blade)
-		cut.apply_pose(hero,phase)
+		pose_cut(phase)
 		facing = -hero.basis.z
 		var current_tip := sword_tip(blade)
 		if phase>=Cut.CUT_START and phase<=Cut.CUT_END and not home.intangible():
@@ -1004,8 +1051,8 @@ func blade_intersection(foe, phase: float, other_phase: float) -> Variant:
 		var a: float = phase + glimpse / cut.duration
 		var b: float = other_phase + glimpse / foe.cut_duration()
 		if a < Cut.CUT_START or b < Cut.ENEMY_START or a > Cut.CUT_END or b > Cut.ENEMY_END: continue
-		cut.apply_pose(hero, a)
-		Cut.enemy_pose(foe,b)
+		pose_cut(a)
+		pose_enemy_cut(foe,b)
 		var hero_base := pistol.sword.to_global(Vector3.UP * .20)
 		var hero_tip := pistol.sword.to_global(Vector3.UP * 1.83)
 		var enemy_base := enemy_blade.to_global(Vector3.UP * .20)
@@ -1020,8 +1067,8 @@ func blade_intersection(foe, phase: float, other_phase: float) -> Variant:
 		if opposed and (blade_threatens(hero_base, hero_tip, target, foe.body.scale.y) or blade_threatens(enemy_base, enemy_tip, hero.position, 1.0)):
 			spark = hero.position.lerp(target, .52) + Vector3.UP * 1.37
 			break
-	cut.apply_pose(hero, phase)
-	Cut.enemy_pose(foe,other_phase)
+	pose_cut(phase)
+	pose_enemy_cut(foe,other_phase)
 	return spark
 
 func blade_threatens(base: Vector3, tip: Vector3, foot: Vector3, scale_y: float) -> bool:
@@ -1106,8 +1153,9 @@ func reward(f):
 	score += value
 	coins += earned
 	kills += 1
-	var advances := int((kills - perfect.kills_at_return) / 4)
-	if not home.active: maximum = minf(MAX_POWER, START_POWER + advances * 5. * UNIT)
+	# Grow from the actual starting or checkpoint HP, including Moonveil.
+	if (kills - perfect.kills_at_return) % 4 == 0:
+		maximum = minf(MAX_POWER, maximum + 5. * UNIT)
 	message("+%d score     +%d coins" % [value, earned])
 	encounters.defeated(f)
 	retire_foe(f)
@@ -1115,7 +1163,35 @@ func reward(f):
 	if home.active: home.defeated()
 	elif story_run: story.defeated(f.role)
 
+var veiled_ally: Node3D
+var ally_colors: Dictionary = {}
+
+func lini_hidden() -> bool:
+	return hidden_now and is_instance_valid(veiled_ally)
+
+func update_veil(t: float):
+	if t > 0. and costume_index == Outfits.VEIL and home.active and not is_instance_valid(veiled_ally):
+		if not is_instance_valid(story.lini) or not story.lini.visible: return
+		veiled_ally = story.lini
+		home.ally.steps.clear()
+		home.ally.detail.hide_traces()
+		ally_colors.clear()
+		for mesh in veiled_ally.find_children("*","MeshInstance3D",true,false):
+			var material = mesh.material_override
+			if material is StandardMaterial3D: ally_colors[material] = material.albedo_color
+	if not is_instance_valid(veiled_ally):
+		ally_colors.clear()
+		return
+	for material: StandardMaterial3D in ally_colors:
+		var original: Color = ally_colors[material]
+		material.albedo_color = original.lerp(Color("#17191b"),t)
+	veiled_ally.visible = t < 1.
+	if t == 0.:
+		veiled_ally = null
+		ally_colors.clear()
+
 func set_ink(t: float):
+	update_veil(t)
 	skin.fade(t)
 	coat.cloth.set_shader_parameter("fade",t)
 	camouflage = t
@@ -1150,11 +1226,12 @@ func stealth(dir: Vector3, dt: float):
 	if t == 1.0 and not hidden_now:
 		hidden_now = true
 		rest = 0.
-		hidden_left = maxf(HIDDEN_SECONDS,outfit_power(Outfits.DESERT))
+		hidden_left = maxf(HIDDEN_SECONDS,maxf(outfit_power(Outfits.DESERT),outfit_power(Outfits.VEIL)))
 		cooldown_left = CAMOUFLAGE_COOLDOWN
 		last_seen = hero.position
 		for f in foes:
 			if f.role == "king": continue
+			if lini_hidden(): f.targeting_lini = false
 			if f.windup: Cut.reset(f.body)
 			f.windup = false
 			if f.cut_time <= 0.: f.follow_up = false
@@ -1318,9 +1395,9 @@ func wind_up(f, dt: float):
 		if phase < -.22: f.turn_toward(to_player, dt)
 		if to_player.dot(-f.body.basis.z.normalized()) > 1.12:
 			move_fighter(f.body, -f.body.basis.z.normalized() * minf(to_player.length() - 1.1, 5.25 * dt))
-	Cut.enemy_pose(f,phase)
 	if f.role != "king" and phase < -.42:
 		f.turn_toward(victim - f.body.position,dt)
+	pose_enemy_cut(f,phase)
 	if f.delay > 0.: return
 	f.windup = false
 	f.landed = false
@@ -1345,7 +1422,7 @@ func enemy_cut(f, dt: float):
 		var before: float = f.cut_phase()
 		f.cut_time = maxf(0.,f.cut_time-step)
 		var phase: float = f.cut_phase()
-		Cut.enemy_pose(f,phase)
+		pose_enemy_cut(f,phase)
 		remaining -= step
 		if king and before < .35 and phase >= .35:
 			story.king_attack(f.body.position.distance_to(hero.position))
@@ -1738,7 +1815,11 @@ func tick_run(dir: Vector3, dt: float):
 			facing = dir
 			face(hero, facing, dt)
 	var ground_speed := minf(speed.length(), pace)
-	stride += ground_speed * dt * (10.0 / 4.8)
+	if costume_index == Outfits.SUIT:
+		suit_cycle = fposmod(suit_cycle + ground_speed*dt/SUIT_STRIDE,1.)
+		stride = TAU*suit_cycle + PI*(.5-SUIT_CONTACT)
+	else:
+		stride += ground_speed * dt * (10.0 / 4.8)
 	var local_speed := hero.basis.inverse() * speed
 	var movement := Vector2(local_speed.x, -local_speed.z).limit_length(4.8) / 4.8
 	walk_vector = walk_vector.move_toward(movement, dt * 12.)
@@ -1747,7 +1828,13 @@ func tick_run(dir: Vector3, dt: float):
 	cut.step = step
 	pose(hero, step.y, 0., 0., 0., step.x)
 	advance_cut(dt)
-	if swing <= 0. and not pistol.equipped: Cut.idle_guard(pistol.sword,hero,self,dt)
+	if costume_index == Outfits.SUIT:
+		suit_travel = Vector3(walk_vector.x,0.,-walk_vector.y)
+		var attack := sin(PI*clampf(swing/cut.duration,0.,1.)) if swing > 0. else 0.
+		pose_suit(attack)
+	if swing <= 0. and not pistol.equipped:
+		Cut.idle_guard(pistol.sword,hero,self,dt)
+		Cut.clear_walls(pistol.sword,hero,self)
 	if home.active and mode == "run": home.ally.detail.update(hero,home.ally.steps,dt)
 	update_shield_view()
 	if mode != "run": return
@@ -1780,15 +1867,22 @@ func tick_run(dir: Vector3, dt: float):
 	for f in foes:
 		enemy_turn(f, dt)
 		if mode != "run": return
-		if f.role != "king" and f.emerging <= 0. and not f.windup and f.cut_time <= 0.:
-			Cut.idle_guard(f.body.get_node("Body/SwordArm/Sword"),f.body,self,dt)
-			if f.kind == Fighter.TWIN:
-				Cut.idle_guard(f.body.get_node("Body/OffArm/Sword"),f.body,self,dt,true)
+		if f.emerging > 0.: continue
+		var attacking: bool = f.windup or f.cut_time > 0.
+		if not attacking or (f.kind == Fighter.TWIN and f.follow_up):
+			var main: Node3D = f.body.get_node("Body/SwordArm/Sword")
+			if f.role != "king" and not attacking: Cut.idle_guard(main,f.body,self,dt)
+			Cut.clear_walls(main,f.body,self)
+		if f.kind == Fighter.TWIN and (not attacking or not f.follow_up):
+			var second: Node3D = f.body.get_node("Body/OffArm/Sword")
+			if not attacking: Cut.idle_guard(second,f.body,self,dt,true)
+			Cut.clear_walls(second,f.body,self)
 	check_shields()
 	pistol.check_purchase()
 	knives.check_purchase()
 
 func _physics_process(dt):
+	var scene_start: Vector3 = hero.position
 	if mode == "run":
 		if not in_test and not play_counter.attempted: play_counter.record()
 		tick_run(move_input(), dt)
@@ -1796,6 +1890,12 @@ func _physics_process(dt):
 	elif mode == "ascension": story.tick_ascension(dt)
 	elif mode == "ending": story.tick_ending(dt)
 	elif mode == "home_scene": home.scene_tick(dt)
+	if costume_index == Outfits.SUIT and mode in ["home_scene","ending","ascension"]:
+		var local_delta := hero.basis.inverse()*(hero.position-scene_start)
+		var distance := minf(Vector2(local_delta.x,local_delta.z).length(),4.8*dt)
+		suit_cycle = fposmod(suit_cycle + distance/SUIT_STRIDE,1.)
+		suit_travel = suit_travel.move_toward(local_delta.slide(Vector3.UP).limit_length(4.8*dt)/maxf(.00001,4.8*dt),dt*12.)
+		pose_suit(0.)
 	if mode in ["run", "ending"]: camera_view(dt)
 
 func _process(dt):
@@ -1804,6 +1904,9 @@ func _process(dt):
 		camera_view(dt)
 		update_outfit_controls(get_local_mouse_position(), dt)
 		pose(hero, 0.0, sin(clock * 1.8) * 0.09, 0.0, 0.0)
+		if costume_index == Outfits.SUIT:
+			suit_travel = Vector3.ZERO
+			pose_suit(0.)
 		coat.update_motion(Vector3.ZERO, clock, dt)
 	hud.queue_redraw()
 

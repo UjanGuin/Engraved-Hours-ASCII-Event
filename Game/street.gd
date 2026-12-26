@@ -94,7 +94,7 @@ func pistol_model(parent: Node3D) -> Node3D:
 	part(model, "box", Vector3(0, - 0.045, - 0.075), Vector3(0.045, 0.036, 0.18), BRASS)
 	return model
 
-func person(cloth: Color, hat: bool, armed: bool) -> Node3D:
+func person(cloth: Color, hat: bool, armed: bool, basic_face := true) -> Node3D:
 	var actor:= Node3D.new()
 	add_child(actor)
 	var body:= Node3D.new()
@@ -112,8 +112,9 @@ func person(cloth: Color, hat: bool, armed: bool) -> Node3D:
 	part(body, "cylinder", Vector3(0, 1.26, 0), Vector3(0.72, 0.11, 0.54), WOOD)
 	part(body, "box", Vector3(0, 1.26, - 0.27), Vector3(0.17, 0.13, 0.05), BRASS)
 	part(body, "flare", Vector3(0, 1.73, 0), Vector3(0.88, 0.34, 0.6), cloth.lightened(0.16))
-	part(body, "ball", Vector3(0, 1.99, 0), Vector3(0.46, 0.55, 0.44), Color("#b4a18b"))
-	part(body, "box", Vector3(0, 1.88, - 0.18), Vector3(0.4, 0.18, 0.16), DARK)
+	if basic_face:
+		part(body, "ball", Vector3(0, 1.99, 0), Vector3(0.46, 0.55, 0.44), Color("#b4a18b"))
+		part(body, "box", Vector3(0, 1.88, - 0.18), Vector3(0.4, 0.18, 0.16), DARK)
 	if hat:
 		var brim := Node3D.new()
 		brim.name = "Hat"

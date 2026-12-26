@@ -22,6 +22,9 @@ void vertex(){
 		VERTEX.x*=.94;
 		VERTEX.y+=hem*(.08+.41*smoothstep(.13,.46,centre)+.34*(1.-smoothstep(.0,.115,centre)));
 	}
+	if(outfit==5){
+		VERTEX.y+=hem*(.06+.38*abs(sin(UV.x*9.42478)));
+	}
 	float turn = twist * hem;
 	VERTEX.xz = mat2(vec2(cos(turn),-sin(turn)),vec2(sin(turn),cos(turn))) * VERTEX.xz;
 	vec2 outward = normalize(VERTEX.xz);
@@ -55,6 +58,11 @@ void fragment(){
 		trim=vec3(.68,.55,.31);
 		float piping=min(edge,abs(abs(UV.x-.5)-.12));
 		seam=max(seam,1.-smoothstep(.004,.011,piping));
+	}
+	if(outfit==5){
+		cloth=mix(vec3(.055,.031,.104),vec3(.25,.16,.46),fold);
+		trim=vec3(.7,.65,.99);
+		seam=max(seam,1.-smoothstep(.006,.013,abs(UV.y-.89)));
 	}
 	ALBEDO=mix(mix(cloth,trim,seam),vec3(.022),fade);
 	ROUGHNESS=.93;

@@ -66,6 +66,7 @@ func verify():
 	verify_enemy_swings()
 	verify_sword_styles()
 	verify_aimed_damage()
+	verify_wall_clearance()
 	verify_story()
 	verify_fire_and_cloth()
 	expect(not g.play_counter.attempted, "Test runs do not send play counts")
@@ -220,7 +221,7 @@ func verify_armoury():
 	expect(g.mode == "store" and store.buy.disabled, "Wallet opens the store and disables unaffordable items")
 	store.switch_tab(store.OUTFITS)
 	store.cards[3].pressed.emit()
-	expect(store.cards.size() == 5 and store.buy.disabled and not inventory.outfit_transact(3,false,g.save_stats),"Locked outfits require payment")
+	expect(store.cards.size() == g.Outfits.NAMES.size() and store.buy.disabled and not inventory.outfit_transact(3,false,g.save_stats),"Locked outfits require payment")
 	inventory.balance = 25500
 	expect(not inventory.outfit_transact(3,true,func(): return false) and inventory.balance == 25500 and inventory.outfit_levels[3] == 0,"Outfit save rollback")
 	store.render()
@@ -706,6 +707,9 @@ func verify_win_counter():
 		g.story.tick_ending(.4)
 		expect(g.home.stage == "interlude" and g.mode == "home_scene","Completion precedes the return journey")
 		g.home.scene_tick(8.5)
+		expect(g.power == 200. and g.maximum == 200., "Direct Level II transition starts at full 200 HP")
+		g.reward(g.add_foe(F.LIGHT,g.hero.position + g.story.right * 5.))
+		expect(g.maximum == 200., "First Level II kill preserves the direct transition bonus")
 		expect(g.home.stage == "encounter" and g.story.lini.blossom == outfit and g.perfect_mode == (difficulty == 2),"Return carries rescued companion and difficulty")
 		g.finish_run(true)
 		expect(g.wins == initial + difficulty + 1 and g.mode == "over", "Ending cannot double-count a victory")
@@ -779,10 +783,10 @@ func verify_outfit_perks():
 		g.apply_costume(0)
 		expect(g.outfit_power(0) == 25.*(rank-1) and g.run_speed() == 4.8,"Scout knockback and no stacked speed")
 		g.title_screen()
-	g.armoury.outfit_levels = [1,0,0,0,0]
+	g.armoury.outfit_levels = [1,0,0,0,0,0]
 
 func verify_title_angles():
-	g.armoury.outfit_levels = [1,1,0,0,1]
+	g.armoury.outfit_levels = [1,1,0,0,1,0]
 	g.title_screen()
 	var center: Vector2 = g.screen_pos(g.hero.position + Vector3.UP * g.PLAYER_CENTER)
 	for direction in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
@@ -1024,6 +1028,57 @@ func verify_story():
 	expect(samples.back().at.distance_to(g.sword_tip(g.pistol.sword)) < .001, "Highlight follows the sword tip")
 	advance(.4)
 	expect(g.effects.tracks.is_empty(), "Glint fades after the cut")
+
+func verify_wall_clearance():
+	g.begin(true,true,true)
+	g.clean_foes()
+	var s = g.story
+	var sword: Node3D = g.pistol.sword
+	for opening in [0., .5, 1.]:
+		s.gate_push = opening
+		s.refresh_geometry()
+		for side in [-1., 1.]:
+			var panel: Node3D = s.doors[0 if side < 0 else 1]
+			var outside := panel.global_basis.z
+			g.hero.position = panel.to_global(Vector3(-side * 1.75,0.,.92))
+			g.face(g.hero,-outside,1.)
+			g.pose(g.hero,0.,0.,0.,0.)
+			g.Cut.reset(g.hero)
+			g.Cut.clear_walls(sword,g.hero,g)
+			expect(panel.to_local(g.sword_tip(sword)).z > .25, "Resting sword clears gate at %s" % opening)
+			var clear := true
+			var largest_step := 0.
+			for style in 8:
+				g.face(g.hero,(-outside).rotated(Vector3.UP,style*PI/4.),1.)
+				g.cut.begin(g.hero,-outside)
+				var previous := Vector3.INF
+				for frame in 121:
+					g.pose_cut(frame/120.)
+					var tip: Vector3 = g.sword_tip(sword)
+					if previous.is_finite(): largest_step = maxf(largest_step,tip.distance_to(previous))
+					previous = tip
+					if panel.to_local(tip).z < .25 or absf(tip.distance_to(sword.global_position)-1.83) > .001:
+						clear = false
+			expect(clear,"All eight cuts keep length and clear the moving door at %s" % opening)
+			expect(largest_step < .65,"Blocked cuts slide without flipping at %s" % opening)
+	var section: Node3D = s.wall_sections[10]
+	for face: float in [-1., 1.]:
+		var normal := section.global_basis.z * face
+		g.hero.position = section.position.slide(Vector3.UP) + normal * .94
+		g.face(g.hero,-normal,1.)
+		g.Cut.reset(g.hero)
+		g.tick_run(Vector3.ZERO,1./120.)
+		expect(section.to_local(g.sword_tip(sword)).z * face > .5, "Guard clears curved wall on both sides")
+		var enemy = g.add_foe(F.LIGHT,g.hero.position - normal * 1.88)
+		g.face(enemy.body,normal,1.)
+		g.cut.begin(g.hero,-normal)
+		g.swing = g.cut.duration
+		g.advance_cut(g.swing)
+		expect(enemy.power == 30,"Stone prevents player damage through wall")
+		enemy.cut_time = enemy.cut_duration()
+		g.enemy_cut(enemy,enemy.cut_time)
+		expect(g.power == 100.,"Stone prevents soldier damage through wall")
+		g.clean_foes()
 
 func verify_open_gate():
 	var story = g.story

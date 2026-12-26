@@ -33,6 +33,7 @@ func run(t, game):
 	g.begin_home(true,false)
 	check(g.mode == "title","locked before a Level I victory")
 	g.wins = 1
+	verify_starting_power()
 	g.armoury.levels.fill(2)
 	for sword in 6:
 		g.title_screen()
@@ -277,7 +278,8 @@ func verify_towers():
 		check(not g.story.draining and g.power == hp,"camouflage stops tower exposure")
 		g.hidden_now = false
 	var entrance: Vector3 = g.story.local(Home.GATE + Vector2(0.,Home.GATE_TOWER_DEPTH))
-	check(entrance.distance_to(g.story.local(h.road_sites[Home.TOWERS.size()-1])) > 2.*Home.TOWER_VISIBILITY,"last road tower clears before gate pair")
+	var clearance: float = entrance.distance_to(g.story.local(h.road_sites[Home.TOWERS.size()-1]))
+	check(clearance > 2.*Home.TOWER_VISIBILITY,"last road tower clears before gate pair by %.2f" % clearance)
 	g.hero.position = entrance
 	g.power = full
 	h.tick_towers(1.)
@@ -629,10 +631,10 @@ func verify_gate():
 	check(g.foes == [previous] and previous.power == 13. and not h.ambush_sent and h.defence == 0.,"travel soldier survives at the gate and delays ambush")
 	g.hit_foe(previous,100.,Vector3.ZERO)
 	h.tick_defence(.01)
-	var limit := 4 if g.hard_mode else 3
+	var limit := 4
 	var hunters: int = g.foes.filter(func(f): return f.kind == F.HUNTER).size()
 	var scouts: int = g.foes.filter(func(f): return f.kind == F.SCOUT).size()
-	check(h.ambush_sent and hunters == 3 and scouts == limit and g.foes.size() == hunters+scouts,"one simultaneous Hunter and Shadow Scout ambush")
+	check(h.ambush_sent and hunters == 3 and scouts == (4 if g.hard_mode else 3) and g.foes.size() == hunters+scouts,"one simultaneous Hunter and Shadow Scout ambush")
 	var planted: Vector3 = g.story.lini.position
 	for frame in 60: ally.tick(1./120.)
 	check(planted.is_equal_approx(g.story.lini.position) and ally.channeling,"Lini stands still while opening the gate")
@@ -653,7 +655,7 @@ func verify_gate():
 	for i in 9:
 		h.elapsed += 1.
 		h.tick_defence(1.)
-	check(g.foes.map(func(f): return f.kind) == Home.WAVE.slice(0,limit),"gate cap includes emerging soldiers")
+	check(g.foes.size() == limit and g.foes.all(func(f): return f.kind == F.IRON),"four Iron Guards start the second wave")
 	var bounded := true
 	for i in 8:
 		var guard = g.foes.front()
@@ -661,6 +663,8 @@ func verify_gate():
 		g.foes.erase(guard)
 		h.elapsed += 2.
 		h.tick_defence(2.)
+		if i < 3:
+			check(h.iron_guards_sent == 5+i and g.foes.all(func(f): return f.kind == F.IRON),"one Iron Guard replaces each of the first three losses")
 		var healers: int = g.foes.filter(func(f): return f.kind == F.HEALER).size()
 		if g.foes.size() != limit or healers > 1: bounded = false
 	check(bounded and h.defenders == limit+8,"gate refills past six soldiers without stacking healers")
@@ -703,6 +707,44 @@ func verify_kneeling():
 		check(actor.body.transform.is_equal_approx(Transform3D.IDENTITY) and actor.knees[0].rotation.is_zero_approx() and actor.skirt.get_child(0).get_blend_shape_value(0) == 0.,"rescue restores the standing model")
 		actor.queue_free()
 
+func verify_starting_power():
+	var veil: int = g.Outfits.VEIL
+	var saved_rank: int = g.armoury.outfit_levels[veil]
+	var saved_outfit: int = g.costume_index
+	g.apply_costume(g.Outfits.SCOUT)
+	for difficulty in 3:
+		travel(difficulty)
+		check(g.maximum == 100. and g.power == 100., "fresh Level II begins at 100 HP")
+		for i in 4:
+			g.reward(g.add_foe(F.LIGHT,g.hero.position + g.story.right * 4.))
+		check(g.maximum == 106.25, "four kills raise maximum HP by 6.25")
+		h.checkpoint_index = 1
+		h.snapshot()
+		g.continue_home()
+		check(g.maximum == 106.25 and g.power == 106.25, "continued checkpoint restores earned power")
+		for i in 60:
+			g.reward(g.add_foe(F.LIGHT,g.hero.position + g.story.right * 4.))
+		check(g.maximum == 200., "64 Level II kills reach the cap")
+		g.checkpoint = {}
+	for rank in range(1,4):
+		g.title_screen()
+		g.armoury.outfit_levels[veil] = rank
+		g.apply_costume(veil)
+		travel(rank-1)
+		var start := 120. + 10. * rank
+		check(g.maximum == start and g.power == start, "Moonveil menu start at rank %d" % rank)
+		for i in 4:
+			g.reward(g.add_foe(F.LIGHT,g.hero.position + g.story.right * 4.))
+		check(g.maximum == start + 6.25, "Moonveil grows from its own starting HP")
+		h.checkpoint_index = 1
+		h.snapshot()
+		g.continue_home()
+		check(g.power == start + 6.25, "Moonveil checkpoint keeps earned HP")
+		g.checkpoint = {}
+	g.title_screen()
+	g.armoury.outfit_levels[veil] = saved_rank
+	g.apply_costume(saved_outfit)
+
 func verify_blessings():
 	travel()
 	var blade: Node3D = g.pistol.sword
@@ -712,7 +754,7 @@ func verify_blessings():
 	g.Cut.idle_guard(blade,g.hero,g,1./120.)
 	check(blade.global_basis.y.normalized().dot(Vector3.UP) > .98,"resting blade lifts clear of the soldier")
 	g.clean_foes()
-	g.power = 60.
+	g.power = g.maximum * .3
 	g.rest = 10.
 	var lit := false
 	var nearest := INF
@@ -724,7 +766,7 @@ func verify_blessings():
 			nearest = minf(nearest,palm.distance_to(g.hero.get_node("Body/OffArm").to_global(Vector3(0,-.5,-.03))))
 	check(lit and ally.detail.motes.multimesh.visible_instance_count == 0,"hand particles appear and fade")
 	check(nearest < .16,"hand reaches player during blessing, gap %.3f" % nearest)
-	check(absf(g.power-120.) < .1 and ally.cast_delay > 0. and ally.cooldowns[0] > 26.,"automatic hand contact and healing")
+	check(absf(g.power-g.maximum*.6) < .1 and ally.cast_delay > 0. and ally.cooldowns[0] > 26.,"automatic hand contact and healing")
 	ally.cast_delay = 0.
 	ally.combat = 13.
 	check(ally.choose(3) == 1,"strength priority")
@@ -742,7 +784,7 @@ func verify_blessings():
 	ally.cast(3)
 	check(g.cooldown_left == 12. and g.dash_cooldown == 2.,"grace halves both timers")
 	g.receive_damage(500.)
-	check(g.power == 50. and ally.exhausted == 5. and not ally.prayer and ally.invulnerable == 2.,"last prayer overrides casts")
+	check(g.power == g.maximum*.25 and ally.exhausted == 5. and not ally.prayer and ally.invulnerable == 2.,"last prayer overrides casts")
 	ally.invulnerable = 0.
 	g.receive_damage(500.)
 	check(h.stage == "failed","no second prayer")

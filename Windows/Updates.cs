@@ -40,6 +40,13 @@ namespace EngravedHours {
                 return key.VerifyData(stream,signature,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
             }
         }
+        internal static void Discard(string target) {
+            try {
+                File.Delete(target);
+                Directory.Delete(Path.GetDirectoryName(target));
+            } catch(IOException) {}
+            catch(UnauthorizedAccessException) {}
+        }
         public static async Task<string> Download(Release release,IProgress<int> progress,CancellationToken token) {
             var url=Link(release,SetupName);
             var sigUrl=Link(release,SetupName+".sig");
@@ -47,13 +54,14 @@ namespace EngravedHours {
             Directory.CreateDirectory(folder);
             var target=Path.Combine(folder,SetupName);
             try {
-                using(var response=await Client.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,token)) {
+                using(var response=await Client.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false)) {
                     response.EnsureSuccessStatusCode();
                     using(var input=await response.Content.ReadAsStreamAsync())
-                    using(var output=File.Create(target)) {
+                    using(var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,true))
+                    using(token.Register(input.Dispose)) {
                         byte[] buffer=new byte[65536]; int count; long total=0;
-                        while((count=await input.ReadAsync(buffer,0,buffer.Length,token))>0) {
-                            await output.WriteAsync(buffer,0,count,token); total+=count;
+                        while((count=await input.ReadAsync(buffer,0,buffer.Length,token).ConfigureAwait(false))>0) {
+                            await output.WriteAsync(buffer,0,count,token).ConfigureAwait(false); total+=count;
                             long? length=response.Content.Headers.ContentLength;
                             if(length>0)progress.Report((int)(100*total/length.Value));
                         }
@@ -64,8 +72,9 @@ namespace EngravedHours {
                     if(!Verify(target,await response.Content.ReadAsByteArrayAsync()))
                         throw new InvalidDataException("The installer signature does not match the publisher.");
                 }
+                token.ThrowIfCancellationRequested();
                 return target;
-            } catch {File.Delete(target);throw;}
+            } catch {Discard(target);throw;}
         }
     }
 }

@@ -20,6 +20,8 @@ The title screen shows your rescue count beside **Level I**. Defeating the Demon
 
 ## Level II — The Long Way Home
 
+Continue straight from Level I to start with **200 HP**. A fresh Level II run from the title screen starts at **100 HP**, or **130 / 140 / 150 HP** with Moonveil equipped at level 1 / 2 / 3. Every four kills raise your maximum by 6.25 HP, up to 200. A purchased checkpoint restores the maximum you had when you bought it.
+
 After the palace zooms out, a red-eyed soldier rises in front of you. You can move and attack while he changes position, but your attacks pass through him. When the shield prompt lights up, **right-click** or press **Enter** to protect Lini. The game supplies a shield if you need one. Wait for Lini to enchant your weapon, then finish the fight.
 
 Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight run with regular dashes takes about nine minutes before fights. On every difficulty, there are **three checkpoints**. Flags appear with 675, 450 and 225 left on the exit counter. Walk over a flag with **25 coins** to buy a checkpoint. The opening duel gives no free save. Closing the game mid-run keeps your purchased checkpoint. **Continue Level II** disappears when you finish the level or choose **End run**.
@@ -44,7 +46,7 @@ Follow **EXIT** for 900 km in Simple or Hard, or 900 m in Perfect. A straight ru
 
 ## Outfits and Armoury
 
-Open **Armoury → Outfits** beside Shields to compare front and back views, buy upgrades and equip one perk. Night Scout is free. The other four outfits require a purchase, including on older profiles. On the title screen, hover over the swordsman to turn him. Use **<** or **>** to switch between owned outfits. Your selection is saved.
+Open **Armoury → Outfits** beside Shields to compare front and back views, buy upgrades and equip one perk. Night Scout is free. The other five outfits require a purchase, including on older profiles. On the title screen, hover over the swordsman to turn him. Use **<** or **>** to switch between owned outfits. Your selection is saved.
 
 | Outfit | Perk at levels 1 / 2 / 3 | Unlock | Upgrade to 2 | Upgrade to 3 |
 |---|---|---:|---:|---:|
@@ -53,6 +55,7 @@ Open **Armoury → Outfits** beside Shields to compare front and back views, buy
 | Desert Wanderer | Camouflage for 6 / 7 / 8 seconds | 8,500 | 5,000 | 7,500 |
 | Forest Ranger | Faster running by 15% / 30% / 45% | 10,500 | 6,500 | 8,500 |
 | Midnight Suit | Dash cooldown reduced by 1 / 2 / 3 seconds, stacking with Duskwing | 5,500 | 3,000 | 5,000 |
+| Moonveil | Hold G while standing still to hide both you and Lini for 4 / 5 / 6 seconds. Start Level II from the menu with 130 / 140 / 150 HP | 11,500 | 6,500 | 9,000 |
 
 Click the **coin** in the top-right corner to open the Armoury. Each profile starts with 50 coins. Practice and Level I deposit unspent coins when the run ends or you close the game. Level II keeps its own purse in the checkpoint until you escape.
 
@@ -135,7 +138,7 @@ You start with 100 power. Every four kills raise your maximum by 6.25, up to 200
 - Walk over a shield with **6 coins** to collect it. You can store several. An activated shield lasts for **three hits or seven seconds**, whichever comes first.
 - The pistol costs **25 coins** and comes with **20 rounds**. It sits a short distance to the right in Practice. In Face the Truth, look ahead and to the right along the route. When empty, find an ammo box to buy **10 rounds for 6 coins**.
 - Walk over the knife stand with **30 coins** to buy **three throwing knives**. Find it forward and left of spawn in Practice or near the start of the route in Face the Truth. One knife can defeat a basic enemy.
-- Camouflage lasts up to **three seconds** by default or **6–8 seconds** with Desert Wanderer. It recharges in **30 seconds**. Moving or attacking reveals you.
+- Camouflage lasts up to **three seconds** by default or **6–8 seconds** with Desert Wanderer. Moonveil hides you and Lini for **4–6 seconds** during Level II. It recharges in **30 seconds**. Moving or attacking reveals you.
 
 ## Build from source
 

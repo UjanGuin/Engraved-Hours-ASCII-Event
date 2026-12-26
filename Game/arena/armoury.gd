@@ -37,7 +37,7 @@ var shield_equipped := -1
 var shield_targets := [3,7]
 
 const Outfits = preload("res://arena/outfits.gd")
-var outfit_levels := [1,0,0,0,0]
+var outfit_levels := [1,0,0,0,0,0]
 var outfit_equipped := 0
 
 func outfit_price(index: int) -> int:

@@ -16,7 +16,7 @@ const REINFORCEMENT_DELAY := 1.8
 const CHECKPOINTS := [675,450,225]
 const SAVE_VERSION := 2
 const LEGACY_FLAGS := 5
-const TOWERS := [854,802,752, 686,633,580, 531,479,427, 349,297,246, 158,104,50]
+const TOWERS := [854,802,752, 686,633,580, 531,479,427, 349,297,246, 158,104,51]
 const TOWER_VISIBILITY := 70.
 const TOWER_LEAD := 26.
 const GATE_TOWER_DEPTH := 17.5
@@ -119,7 +119,17 @@ func start(game, save := {}, carry := {}):
 	var outfit: int = data.get("outfit",saved_outfit)
 	g.apply_costume(outfit if g.armoury.outfit_levels[outfit] > 0 else saved_outfit)
 	g.skin.apply(g.armoury)
-	g.maximum = data.get("power",g.MAX_POWER)
+	# Only the uninterrupted journey from the palace grants full power.
+	# Checkpoints store the maximum earned when the flag was purchased.
+	var veil_rank: int = g.armoury.outfit_levels[Outfits.VEIL]
+	if not save.is_empty():
+		g.maximum = save.power
+	elif not carry.is_empty():
+		g.maximum = g.MAX_POWER
+	elif g.costume_index == Outfits.VEIL and veil_rank > 0:
+		g.maximum = Outfits.VEIL_START_HP[veil_rank - 1]
+	else:
+		g.maximum = g.START_POWER
 	g.power = g.maximum
 	g.pistol.owned = data.get("pistol",false)
 	g.pistol.ammo = data.get("ammo",0)
@@ -181,6 +191,7 @@ func start(game, save := {}, carry := {}):
 		g.message("Checkpoint restored  ·  %d revivals left" % g.perfect.returns_left,2.)
 
 func cleanup():
+	g.update_veil(0.)
 	for tower in towers: tower.queue_free()
 	towers.clear()
 	g.perfect.hide()
@@ -303,6 +314,9 @@ func move_crack(f):
 		break
 
 func choose_target(f):
+	if g.lini_hidden():
+		f.targeting_lini = false
+		return
 	if f.windup or f.cut_time > 0. or f.dash_left > 0. or f.dash_prep > 0.: return
 	var to_lini: float = f.body.position.distance_to(story.lini.position)
 	if ally.down() or f.redirect > 0. or stage == "duel":

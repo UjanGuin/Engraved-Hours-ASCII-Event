@@ -179,8 +179,10 @@ func details():
 		var units := ["s","s","%","s","°","s"] if shields else ["s","%","s"," HP"," damage","%"]
 		if tab == OUTFITS:
 			values = O.POWERS[selected]
-			units = ["%","%","s","%","s"]
+			units = ["%","%","s","%","s","s"]
 		next = "Lv %d  %s%s   →   Lv %d  %s%s" % [current,values[current-1],units[selected],current+1,values[current],units[selected]]
+		if tab == OUTFITS and selected == O.VEIL:
+			next = "%ds / %d HP   →   %ds / %d HP" % [values[current-1],O.VEIL_START_HP[current-1],values[current],O.VEIL_START_HP[current]]
 	if shields and selected == 5:
 		for slot in 2:
 			var picker := OptionButton.new()
@@ -257,6 +259,7 @@ func price(index: int) -> int:
 	return inventory.shield_price(index) if shields else inventory.price(index)
 
 func description(index: int, rank: int) -> String:
+	if tab == OUTFITS and index == O.VEIL: return O.TEXT[index] % [O.POWERS[index][rank-1],O.VEIL_START_HP[rank-1]]
 	if tab == OUTFITS and index == O.SCOUT and rank == 1: return "Standard sword knockback. Upgrade to push enemies farther."
 	if tab == OUTFITS: return O.TEXT[index] % O.POWERS[index][rank-1]
 	return A.SHIELD_TEXT[index] % str(A.SHIELD_POWERS[index][rank-1]) if shields else inventory.description(index,rank)

@@ -56,7 +56,7 @@ func shift(offset: Vector3):
 # Distance to first contact with Lini's upright body, clipped to this weapon
 # segment. She never becomes an aim-assist target or a source of kill rewards.
 func friendly_contact(start: Vector3, end: Vector3) -> float:
-	if g == null or g.home.tutorial() or down() or protection > 0.: return INF
+	if g == null or g.lini_hidden() or g.home.tutorial() or down() or protection > 0.: return INF
 	var offset: Vector3 = start - actor.position
 	var length := start.distance_to(end)
 	if length < .000001: return INF
@@ -89,6 +89,7 @@ func friendly_hit(amount: float):
 	damage(amount*.5,g.hero.position)
 
 func damage(amount: float, source: Vector3, attacker = null):
+	if g.lini_hidden(): return
 	var h = g.home
 	if protection > 0. or (h.intangible() and h.stage != "lesson"): return
 	if down(): return
@@ -329,7 +330,8 @@ func tick(dt: float):
 	actor.animate_walk(moved,g.timer,dt)
 	actor.body.rotation.x = -.21 * sin(hurt*PI/.4) - .14 * minf(exhausted,1.)
 	walked += moved
-	if walked > .55:
+	if g.lini_hidden(): walked = 0.
+	elif walked > .55:
 		walked = 0.
 		side *= -1.
 		steps.append({"at":actor.position + actor.basis.x*.135*side,"life":1.55,"direction":(actor.position-before).normalized()})

@@ -31,12 +31,11 @@ namespace EngravedHours {
     internal sealed class Launcher:Form {
         readonly Color paper=Color.FromArgb(237,228,209), gold=Color.FromArgb(221,180,115);
         readonly string root=AppDomain.CurrentDomain.BaseDirectory;
-        readonly CancellationTokenSource lifetime=new CancellationTokenSource();
+        CancellationTokenSource pendingUpdate;
         readonly Panel content=new Panel();
         readonly Label status=new Label();
         readonly Preferences prefs=Preferences.Load();
         Release release;
-        bool downloading;
 
         public Launcher() {
             Text="Engraved Hours";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -51,7 +50,7 @@ namespace EngravedHours {
             status.Bounds=new Rectangle(368,436,420,46);status.ForeColor=Color.Silver;Controls.Add(status);
             Font=new Font("Segoe UI",10);
             Home();Shown+=async delegate {await Check();};
-            FormClosing+=delegate {lifetime.Cancel();};
+            FormClosing+=delegate {CancelUpdate();};
         }
         Label LabelAt(string text,int y,int height,float size,Color color,bool serif=false) {
             var l=new Label {Text=text,Bounds=new Rectangle(0,y,423,height),ForeColor=color,
@@ -63,9 +62,17 @@ namespace EngravedHours {
                 BackColor=primary?gold:BackColor,ForeColor=primary?Color.FromArgb(26,24,20):paper,Cursor=Cursors.Hand};
             b.FlatAppearance.BorderColor=primary?gold:Color.FromArgb(86,83,72);b.Click+=click;content.Controls.Add(b);return b;
         }
-        void SetDownloading(bool value){
-            downloading=value;
-            foreach(Control control in content.Controls)if(control is Button)control.Enabled=!value;
+        void CancelUpdate(){
+            if(pendingUpdate==null)return;
+            pendingUpdate.Cancel();
+            pendingUpdate=null;
+        }
+        void BackFromNotes(object sender,EventArgs e){
+            if(pendingUpdate!=null){
+                CancelUpdate();
+                status.Text="Update postponed. You can play now.";
+            }
+            Home();
         }
         void ClearPage(){while(content.Controls.Count>0)content.Controls[0].Dispose();}
         void Home(){
@@ -78,7 +85,7 @@ namespace EngravedHours {
             ButtonAt("Release notes",211,282,203,delegate{Notes();});
         }
         void Play(object sender,EventArgs e) {
-            if(downloading)return;
+            CancelUpdate();
             try {
                 var info=new ProcessStartInfo(Path.Combine(root,"EngravedHours.exe"),prefs.GameArguments(MonitorModes.Read(Screen.FromControl(this))));
                 info.WorkingDirectory=root;Process.Start(info);Close();
@@ -154,8 +161,8 @@ namespace EngravedHours {
             rail.ScrollRequested+=delegate(int first){notes.GoToLine(first);};
             notes.ViewChanged+=delegate{rail.UpdateView(notes.FirstLine,notes.TotalLines,notes.VisibleLines);};
             content.Controls.Add(rail);
-            rail.UpdateView(notes.FirstLine,notes.TotalLines,notes.VisibleLines);
-            ButtonAt("←  Back",0,333,165,delegate{Home();},true);
+            notes.MeasurePage();
+            ButtonAt("←  Back",0,333,165,BackFromNotes,true);
         }
         static string RtfText(string value) {
             var text=new StringBuilder();
@@ -239,10 +246,15 @@ namespace EngravedHours {
         }
 
         async Task Check() {
+            var operation=new CancellationTokenSource();
+            pendingUpdate=operation;
+            var token=operation.Token;
+            string installer=null;
             status.Text="Checking for updates…";
             try{
-                release=await Updates.Latest(lifetime.Token);
-                if(IsDisposed)return;
+                var latest=await Updates.Latest(token);
+                if(token.IsCancellationRequested || IsDisposed)return;
+                release=latest;
                 Version next;
                 if(!Version.TryParse(release.tag_name.TrimStart('v'),out next))throw new InvalidDataException("Unrecognized release version.");
                 if(next<=Program.InstalledVersion){status.Text="Up to date · "+release.tag_name;return;}
@@ -251,22 +263,26 @@ namespace EngravedHours {
                 if(!File.Exists(Path.Combine(root,"unins000.exe")) &&
                     MessageBox.Show(this,"Install "+release.tag_name+" as a Windows app in this folder?",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
                 if(GameRunning()){status.Text="Update deferred until the game is closed.";return;}
-                SetDownloading(true);
                 status.Text="Downloading update · "+release.tag_name;
-                var progress=new Progress<int>(n=>{if(!IsDisposed)status.Text="Downloading update · "+n+"%";});
-                var installer=await Updates.Download(release,progress,lifetime.Token);
-                if(IsDisposed)return;
+                var progress=new Progress<int>(n=>{if(!token.IsCancellationRequested && !IsDisposed && pendingUpdate==operation)status.Text="Downloading update · "+n+"%";});
+                installer=await Updates.Download(release,progress,token);
+                if(token.IsCancellationRequested || IsDisposed)return;
                 Version package;
                 if(!Version.TryParse(FileVersionInfo.GetVersionInfo(installer).ProductVersion,out package)||package!=next)
                     throw new InvalidDataException("The installer version does not match the release.");
                 if(GameRunning()){status.Text="Update deferred until the game is closed.";return;}
                 status.Text="Installing update…";
                 StartInstallerAfterExit(installer);
+                installer=null;
                 Close();
                 Environment.Exit(0);
-            }catch(OperationCanceledException){if(!IsDisposed)status.Text="Update check timed out. You can still play.";}
-            catch(Exception ex){if(!IsDisposed)status.Text="Update unavailable. "+ex.Message;}
-            finally{if(!IsDisposed)SetDownloading(false);}
+            }catch(OperationCanceledException){if(!token.IsCancellationRequested && !IsDisposed)status.Text="Update check timed out. You can still play.";}
+            catch(Exception ex){if(!token.IsCancellationRequested && !IsDisposed)status.Text="Update unavailable. "+ex.Message;}
+            finally{
+                if(pendingUpdate==operation)pendingUpdate=null;
+                operation.Dispose();
+                if(installer!=null)Updates.Discard(installer);
+            }
         }
     }
 
@@ -277,7 +293,16 @@ namespace EngravedHours {
         public event EventHandler ViewChanged;
         public int FirstLine{get{return SendMessage(Handle,EM_GETFIRSTVISIBLELINE,IntPtr.Zero,IntPtr.Zero).ToInt32();}}
         public int TotalLines{get{return Math.Max(1,SendMessage(Handle,EM_GETLINECOUNT,IntPtr.Zero,IntPtr.Zero).ToInt32());}}
-        public int VisibleLines{get{return Math.Max(1,ClientSize.Height/Math.Max(1,Font.Height));}}
+        public int VisibleLines{get;private set;}
+        public void MeasurePage(){
+            // Rich Edit accounts for wrapped lines, paragraph gaps and heading sizes.
+            // Measure the actual bottom scroll position before the first paint.
+            int previous=FirstLine;
+            SendMessage(Handle,EM_LINESCROLL,IntPtr.Zero,(IntPtr)TotalLines);
+            int lastPage=FirstLine;
+            VisibleLines=Math.Max(1,TotalLines-lastPage);
+            GoToLine(previous);
+        }
         public void GoToLine(int line){line=Math.Max(0,Math.Min(Math.Max(0,TotalLines-VisibleLines),line));SendMessage(Handle,EM_LINESCROLL,IntPtr.Zero,(IntPtr)(line-FirstLine));RaiseView();}
         protected override void WndProc(ref Message m){
             if(m.Msg==WM_MOUSEWHEEL){
@@ -290,7 +315,7 @@ namespace EngravedHours {
         }
         protected override void OnVScroll(EventArgs e){base.OnVScroll(e);RaiseView();}
         protected override void OnKeyUp(KeyEventArgs e){base.OnKeyUp(e);RaiseView();}
-        protected override void OnResize(EventArgs e){base.OnResize(e);RaiseView();}
+        protected override void OnResize(EventArgs e){base.OnResize(e);if(IsHandleCreated && VisibleLines>0)MeasurePage();}
         private void RaiseView(){var handler=ViewChanged;if(handler!=null)handler(this,EventArgs.Empty);}
     }
 
