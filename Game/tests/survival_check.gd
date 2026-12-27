@@ -797,12 +797,16 @@ func verify_title_angles():
 	g.update_outfit_controls(g.outfit_next.position + g.outfit_next.size * .5, .1)
 	g.outfit_next.pressed.emit()
 	expect(g.costume_index == 1 and is_equal_approx(g.hero.rotation.y, angle), "Switching outfits preserves preview angle")
+	var palm: MeshInstance3D = g.hero.get_node("Body/OffArm").get_child(1)
+	var palm_y := palm.position.y
 	g.outfit_prev.pressed.emit()
 	g.outfit_prev.pressed.emit()
 	expect(g.costume_index == g.Outfits.SUIT and not g.coat.visible,"Midnight Suit replaces the cloak")
+	expect(is_equal_approx(palm.position.y, palm_y-g.SUIT_ARM_EXTRA) and is_equal_approx(g.arm_length(), g.ARM_LENGTH+g.SUIT_ARM_EXTRA),"Midnight Suit extends its forearms")
 	expect(g.field_gear.all(func(part): return not part.visible),"suit hides boots and face covering")
 	g.outfit_next.pressed.emit()
 	expect(g.coat.visible and g.field_gear.all(func(part): return part.visible),"returning to scout restores all original gear")
+	expect(is_equal_approx(palm.position.y, palm_y),"Switching outfits restores the original hand position")
 	g.update_outfit_controls(Vector2.ZERO, .1)
 	expect(not g.outfit_controls.visible and g.costume_index == 0, "Leaving the preview restores idle mode")
 

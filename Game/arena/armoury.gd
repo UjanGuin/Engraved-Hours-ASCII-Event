@@ -39,6 +39,52 @@ var shield_targets := [3,7]
 const Outfits = preload("res://arena/outfits.gd")
 var outfit_levels := [1,0,0,0,0,0]
 var outfit_equipped := 0
+const Catalog = preload("res://arena/reward_catalog.gd")
+var claimed_coins := PackedStringArray()
+
+static func clean_code(value: String) -> String:
+	return value.strip_edges().to_upper().replace("-", "").replace(" ", "")
+
+func redeem(value: String, save: Callable) -> Dictionary:
+	var digest := clean_code(value).sha256_text()
+	if not Catalog.ENTRIES.has(digest):
+		return {"ok":false, "message":"Code not recognized. Check the letters and numbers."}
+	var reward: Array = Catalog.ENTRIES[digest]
+	var category: String = reward[0]
+	var index: int = reward[1]
+	var amount: int = reward[2]
+	var failed := {"ok":false, "message":"Couldn’t save. Try again."}
+	if category == "Coins":
+		if claimed_coins.has(digest):
+			return {"ok":false, "message":"You’ve already claimed these coins."}
+		balance += amount
+		claimed_coins.append(digest)
+		if save.call():
+			return {"ok":true, "message":"Added %d coins to your wallet." % amount}
+		balance -= amount
+		claimed_coins.remove_at(claimed_coins.size()-1)
+		return failed
+
+	var inventory := {"Outfits":outfit_levels, "Swords":levels, "Shields":shield_levels}
+	var labels := {"Outfits":Outfits.NAMES, "Swords":NAMES, "Shields":SHIELD_NAMES}
+	var changed := []
+	var title := "All " + category.to_lower()
+	for key in inventory:
+		if category != "Gear" and category != key: continue
+		var ranks: Array = inventory[key]
+		for i in ranks.size():
+			if index >= 0 and i != index: continue
+			if index >= 0: title = labels[key][i]
+			if ranks[i] >= amount: continue
+			changed.append([key, i, ranks[i]])
+			ranks[i] = amount
+	if changed.is_empty():
+		return {"ok":false, "message":"Already owned at this level or higher."}
+	if save.call():
+		return {"ok":true, "message":"%s purchased successfully · Level %d" % [title, amount]}
+	for entry in changed:
+		inventory[entry[0]][entry[1]] = entry[2]
+	return failed
 
 func outfit_price(index: int) -> int:
 	var rank: int = outfit_levels[index]
@@ -88,6 +134,8 @@ func shield_transact(index: int, purchase: bool, save: Callable) -> bool:
 	return false
 
 func read_config(cfg: ConfigFile):
+	var saved_claims = cfg.get_value("armoury","claimed_coins",PackedStringArray())
+	claimed_coins = saved_claims if saved_claims is PackedStringArray else PackedStringArray()
 	for i in outfit_levels.size():
 		outfit_levels[i] = clampi(int(cfg.get_value("armoury","outfit_"+str(i),0)),1 if i == 0 else 0,MAX_LEVEL)
 	outfit_equipped = int(cfg.get_value("armoury","outfit_equipped",0))
@@ -110,6 +158,7 @@ func read_config(cfg: ConfigFile):
 		if shield_targets[0] == shield_targets[1]: shield_targets[1] = -1
 
 func write_config(cfg: ConfigFile):
+	cfg.set_value("armoury","claimed_coins",claimed_coins)
 	cfg.set_value("armoury","outfit_equipped",outfit_equipped)
 	for i in outfit_levels.size():
 		cfg.set_value("armoury","outfit_"+str(i),outfit_levels[i])

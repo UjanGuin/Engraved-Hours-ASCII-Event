@@ -1,5 +1,6 @@
 /release/
 /dist/
+/private/
 /*.mp4
 /*.html
 /*.zip

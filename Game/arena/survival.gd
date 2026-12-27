@@ -53,6 +53,7 @@ const BODY_RADIUS:= 0.48
 const LEG_EXTENSION := .47
 const TORSO_EXTENSION := .19
 const ARM_LENGTH := .64
+const SUIT_ARM_EXTRA := .04
 const SleeveJoints = preload("res://arena/sleeve_joints.gd")
 var sleeve_joints := SleeveJoints.new()
 var sleeve_rigs: Array[Node3D] = []
@@ -352,6 +353,9 @@ func ring_mesh(inner: float, outer: float, arc: float, tint: Color) -> MeshInsta
 	result.mesh = mesh
 	return result
 
+const RedeemPanel = preload("res://arena/redeem_panel.gd")
+var redeem_panel: RedeemPanel
+
 func title_screen():
 	reset_home()
 	effects.clear()
@@ -383,7 +387,8 @@ func title_screen():
 	var stack:= VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 15)
 	ui.anchored(stack, ui.layer, 0, 0.5, 0, 0.5, 64, -268, 675, 268)
-	stack.add_child(ui.text("Engraved Hours", 80, ui.PALE, ui.serif))
+	var heading := ui.text("Engraved Hours", 80, ui.PALE, ui.serif)
+	stack.add_child(heading)
 	stack.add_child(ui.text("Simple auto-aims. Hard and Perfect use the cursor.\nPerfect has no map. Level II flags cost 25 coins.", 18, ui.MUTE, ui.normal, true))
 	var buttons:= ui.vbox(stack, 8)
 	buttons.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -406,6 +411,9 @@ func title_screen():
 	var victories := ui.text("Level I: %d    Level II: %d" % [wins,home_wins], 18, ui.GOLD, ui.mono)
 	victories.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	footer.add_child(victories)
+	redeem_panel = RedeemPanel.new()
+	stack.add_child(redeem_panel)
+	redeem_panel.setup(self,heading)
 	camera_view(1.0, true)
 	create_outfit_controls()
 	skin.apply(armoury)
@@ -421,6 +429,9 @@ func open_store():
 	ui.layer = shop
 	ui.stretch(shop,ui)
 
+func arm_length() -> float:
+	return ARM_LENGTH + (SUIT_ARM_EXTRA if costume_index == Outfits.SUIT else 0.)
+
 func setup_sleeve_joints(body: Node3D):
 	for arm_name in ["SwordArm", "OffArm"]:
 		var arm: Node3D = body.get_node(arm_name)
@@ -433,7 +444,8 @@ func setup_sleeve_joints(body: Node3D):
 					costume_parts[i].erase(old)
 			var palette: Array = COSTUME_PALETTES[i]
 			var side := 1. if arm_name == "SwordArm" else -1.
-			var rig := sleeve_joints.create(arm, palette[0], palette[2], side)
+			var extra := SUIT_ARM_EXTRA if i == Outfits.SUIT else 0.
+			var rig := sleeve_joints.create(arm, palette[0], palette[2], side, extra)
 			costume_parts[i].append(rig)
 			sleeve_rigs.append(rig)
 			for mesh: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
@@ -447,7 +459,7 @@ func update_sleeve_joints():
 		var side := 1. if arm.name == "SwordArm" else -1.
 		var back := arm.basis.orthonormalized().inverse() * Vector3(side*.65,-.15,.8)
 		var pole := Vector3(side*.65,-.05,.8) + back * .35
-		sleeve_joints.pose(rig, Vector3(0,-ARM_LENGTH,-.03), pole)
+		sleeve_joints.pose(rig, Vector3(0,-arm_length(),-.03), pole)
 
 func build_costumes(body: Node3D):
 	for i in COSTUME_NAMES.size():
@@ -496,10 +508,15 @@ func apply_costume(index: int):
 	var use_suit_height := costume_index == Outfits.SUIT
 	if use_suit_height != suit_height_adjusted:
 		var shift := -Outfits.SUIT_DROP if use_suit_height else Outfits.SUIT_DROP
+		var wrist_shift := -SUIT_ARM_EXTRA if use_suit_height else SUIT_ARM_EXTRA
 		var body: Node3D = hero.get_node("Body")
 		for node: Node3D in [body.get_node("Face"), body.get_node("SwordArm"),
 				body.get_node("OffArm"), costume_parts[Outfits.SUIT][0]]:
 			node.position.y += shift
+		for arm_name in ["SwordArm", "OffArm"]:
+			for piece: Node3D in body.get_node(arm_name).get_children():
+				if piece.name == "Sword" or piece == pistol.held or (piece is MeshInstance3D and piece.position.y < -.6):
+					piece.position.y += wrist_shift
 		suit_height_adjusted = use_suit_height
 	var palette: Array = COSTUME_PALETTES[costume_index]
 	for mat in costume_materials:
@@ -2000,6 +2017,11 @@ func show_map():
 
 func _input(event):
 	if not is_node_ready() or mode == "reviving": return
+	if mode == "title" and is_instance_valid(redeem_panel) and redeem_panel.visible and event is InputEventKey:
+		if event.pressed and event.keycode == KEY_ESCAPE:
+			redeem_panel.dismiss()
+			get_viewport().set_input_as_handled()
+		return
 	# Let the button receive the click without also attacking or raising a shield.
 	if event is InputEventMouseButton and sound_button.get_global_rect().has_point(event.position): return
 	if home.stage in ["counter","lesson"] and mode in ["home_scene","run"]:
