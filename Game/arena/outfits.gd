@@ -70,6 +70,31 @@ static func face(street, body: Node3D):
 	street.part(head,"ball",Vector3(0,1.938,-.228),Vector3(.05,.074,.053),Color("#d09070"))
 	street.part(head,"ball",Vector3(0,1.87,-.223),Vector3(.098,.021,.027),Color("#894b4d"))
 
+static func suit_face(street, body: Node3D):
+	var head := Node3D.new()
+	head.name = "SuitFace"
+	body.add_child(head)
+	const SKIN := Color("#cb936f")
+	const INK := Color("#291f28")
+	# Broad chin, recessed temples and a darker plane along the jaw.
+	shape(head,Color("#835d50"),[Vector4(1.784,.074,.077,-.125),
+		Vector4(1.823,.149,.16,-.064),Vector4(1.9,.19,.198,-.029)])
+	shape(head,SKIN,[Vector4(1.847,.155,.175,-.053),Vector4(1.93,.198,.207,-.028),
+		Vector4(1.982,.205,.196,-.023),Vector4(2.04,.202,.211,-.018),
+		Vector4(2.135,.205,.212,0),Vector4(2.234,0,0,0)])
+	shape(head,Color("#302836"),[Vector4(1.876,.165,.162,.052),
+		Vector4(2.04,.227,.215,.032),Vector4(2.177,.22,.211,.018)],2.22)
+	for side: float in [-1.,1.]:
+		var turn := -side*.38
+		street.part(head,"ball",Vector3(side*.195,1.958,0),Vector3(.069,.124,.073),Color("#ac755c"))
+		street.part(head,"box",Vector3(side*.181,2.038,-.109),Vector3(.035,.166,.072),INK,Vector3(0,-side*.64,side*.1))
+		street.part(head,"ball",Vector3(side*.084,2.002,-.202),Vector3(.108,.035,.027),Color("#c5af99"),Vector3(0,turn,0))
+		street.part(head,"ball",Vector3(side*.079,2.004,-.217),Vector3(.036,.036,.018),INK)
+		street.part(head,"box",Vector3(side*.086,2.036,-.213),Vector3(.125,.023,.022),INK,Vector3(0,turn,side*.135))
+	shape(head,Color("#b67a59"),[Vector4(1.925,.03,.018,-.227),Vector4(1.939,.032,.032,-.241),
+		Vector4(2.036,.016,.014,-.218)])
+	street.part(head,"ball",Vector3(0,1.882,-.234),Vector3(.123,.014,.013),Color("#653b35"))
+
 static func tunic(street, root: Node3D, index: int):
 	var fabric: Color = [Color.WHITE,Color("#462238"),Color("#80472e"),Color("#173435"),Color.WHITE,Color("#312845")][index]
 	var metal: Color = [Color.WHITE,Color("#dfaf62"),Color("#59aeac"),Color("#d3b076"),Color.WHITE,Color("#dbc7f4")][index]
@@ -197,6 +222,24 @@ const THIGH := .55
 const SHIN := .535
 const ANKLE := .128
 
+static func boots(street, root: Node3D) -> Array[Node3D]:
+	var thigh := Node3D.new()
+	var knee := Node3D.new()
+	var ankle := Node3D.new()
+	root.add_child(thigh)
+	thigh.add_child(knee)
+	knee.add_child(ankle)
+	knee.position.y = -THIGH-SUIT_DROP*.5
+	ankle.position.y = -SHIN-SUIT_DROP*.5
+	shape(thigh,street.DARK,[Vector4(knee.position.y,.11,.115,0),Vector4(-.26,.128,.14,0),Vector4(.07,.135,.15,0)])
+	street.part(knee,"ball",Vector3.ZERO,Vector3(.231,.236,.248),street.DARK)
+	shape(knee,street.DARK,[Vector4(-.54,.104,.111,0),Vector4(-.21,.126,.135,.009),Vector4(.012,.11,.117,0)])
+	for h in [-.17,-.36,-.49]:
+		street.part(knee,"cylinder",Vector3(0,h,.005),Vector3(.256,.043,.267),Color("#948f81"))
+	street.part(ankle,"ball",Vector3(0,.015,-.063),Vector3(.25,.237,.44),street.INK)
+	street.part(ankle,"box",Vector3(0,-.095,-.067),Vector3(.245,.066,.42),street.INK)
+	return [thigh,knee,ankle]
+
 static func trousers(street, root: Node3D, side: float) -> Array[Node3D]:
 	var thigh := Node3D.new()
 	var knee := Node3D.new()
@@ -235,10 +278,12 @@ static func pose_leg(joints: Array, hip: Vector3, foot: Vector3, pitch: float):
 	var knee: Node3D = joints[1]
 	var ankle: Node3D = joints[2]
 	var axis := hip.direction_to(foot)
-	var reach := clampf(hip.distance_to(foot),.1,THIGH+SHIN-.0005)
-	var along := (THIGH*THIGH - SHIN*SHIN + reach*reach)/(2.*reach)
+	var upper := -knee.position.y
+	var shin := -ankle.position.y
+	var reach := clampf(hip.distance_to(foot),.1,upper+shin-.0005)
+	var along := (upper*upper - shin*shin + reach*reach)/(2.*reach)
 	var bend := Vector3.FORWARD.slide(axis).normalized()
-	var joint := axis*along + bend*sqrt(maxf(0.,THIGH*THIGH-along*along))
+	var joint := axis*along + bend*sqrt(maxf(0.,upper*upper-along*along))
 	thigh.position = hip
 	thigh.quaternion = Quaternion(Vector3.DOWN,joint.normalized())
 	var lower := Quaternion(Vector3.DOWN,(axis*reach-joint).normalized())

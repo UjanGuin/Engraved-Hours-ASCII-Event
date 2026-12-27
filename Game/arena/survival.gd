@@ -138,10 +138,10 @@ var costume_materials: Dictionary = {}
 var costume_parts: Array[Array] = []
 var costume_index := 0
 var suit_legs: Array[Array] = []
-var suit_cycle := 0.
-const SUIT_STRIDE := 1.72
-const SUIT_CONTACT := .42
-var suit_travel := Vector3.ZERO
+var boot_legs: Array[Array] = []
+var free_hand: Node3D
+var gait_cycle := 0.
+var gait_stride := 2.90
 var outfit_controls: Control
 var outfit_label: Label
 var outfit_prev: Button
@@ -257,10 +257,10 @@ func setup_cast():
 	var body:= hero.get_node("Body")
 
 	street.part(body.get_node("Hat"), "cylinder", Vector3(0, 2.17, 0), Vector3(1.31, 0.038, 1.06), Color("#f4e7ce"), Vector3(0, 0, - 0.07))
+	# The original pivots remain as targets for the sword stance.
 	for leg_name in ["LegL", "LegR"]:
-		var leg:= body.get_node(NodePath(leg_name))
-		for y in [ - 0.29, - 0.49, - 0.61]:
-			street.part(leg, "cylinder", Vector3(0, y, 0), Vector3(0.255, 0.045, 0.255), Color("#948f81"))
+		body.get_node(leg_name).hide()
+	free_hand = body.get_node("OffArm").get_child(1)
 	for m: MeshInstance3D in hero.find_children("*", "MeshInstance3D", true, false):
 		var mat: StandardMaterial3D = m.material_override
 		coat_colors[mat] = mat.albedo_color
@@ -277,9 +277,9 @@ func setup_cast():
 	for part: Node3D in body.get_children():
 		if part.name == "LegL" or part.name == "LegR":
 			part.scale.y = (part.position.y + LEG_EXTENSION) / part.position.y
-		elif part.name in ["Face","Hat","SwordArm","OffArm"]:
+		elif part.name in ["Face","SuitFace","Hat","SwordArm","OffArm"]:
 			part.position.y += TORSO_EXTENSION
-		elif part != suit_legs[0][0] and part != suit_legs[1][0]:
+		elif part not in field_gear and part != suit_legs[0][0] and part != suit_legs[1][0]:
 			var stretch := 1. + TORSO_EXTENSION / (1.69 - .83)
 			part.position.y = .83 + (part.position.y - .83) * stretch
 			part.scale.y *= stretch
@@ -357,6 +357,8 @@ const RedeemPanel = preload("res://arena/redeem_panel.gd")
 var redeem_panel: RedeemPanel
 
 func title_screen():
+	walk_vector = Vector2.ZERO
+	free_hand.position.y = -arm_length()
 	reset_home()
 	effects.clear()
 	coat.reset_motion()
@@ -459,7 +461,8 @@ func update_sleeve_joints():
 		var side := 1. if arm.name == "SwordArm" else -1.
 		var back := arm.basis.orthonormalized().inverse() * Vector3(side*.65,-.15,.8)
 		var pole := Vector3(side*.65,-.05,.8) + back * .35
-		sleeve_joints.pose(rig, Vector3(0,-arm_length(),-.03), pole)
+		var target: Vector3 = free_hand.position if side < 0. else Vector3(0,-arm_length(),-.03)
+		sleeve_joints.pose(rig, target, pole)
 
 func build_costumes(body: Node3D):
 	for i in COSTUME_NAMES.size():
@@ -477,7 +480,9 @@ func build_costumes(body: Node3D):
 			if i == Outfits.SUIT:
 				for leg_name in ["LegL","LegR"]:
 					var leg := body.get_node(NodePath(leg_name))
-					field_gear.append_array(leg.get_children())
+					var boots := Outfits.boots(street,body)
+					boot_legs.append(boots)
+					field_gear.append(boots[0])
 					var joints := Outfits.trousers(street,body,signf(leg.position.x))
 					suit_legs.append(joints)
 					costume_parts[i].append(joints[0])
@@ -500,17 +505,20 @@ func build_costumes(body: Node3D):
 			Outfits.SUIT: Outfits.suit(street, outfit)
 			Outfits.VEIL: Outfits.moonveil(street, outfit)
 	Outfits.face(street,body)
+	Outfits.suit_face(street,body)
 
 func apply_costume(index: int):
 	costume_index = posmod(index, COSTUME_NAMES.size())
 	# Midnight's tailored trousers use shorter bones. Lower its shoulders
 	# and jacket with the hips, keeping the head, hands and feet aligned.
 	var use_suit_height := costume_index == Outfits.SUIT
+	hero.get_node("Body/Face").visible = not use_suit_height
+	hero.get_node("Body/SuitFace").visible = use_suit_height
 	if use_suit_height != suit_height_adjusted:
 		var shift := -Outfits.SUIT_DROP if use_suit_height else Outfits.SUIT_DROP
 		var wrist_shift := -SUIT_ARM_EXTRA if use_suit_height else SUIT_ARM_EXTRA
 		var body: Node3D = hero.get_node("Body")
-		for node: Node3D in [body.get_node("Face"), body.get_node("SwordArm"),
+		for node: Node3D in [body.get_node("SuitFace"), body.get_node("SwordArm"),
 				body.get_node("OffArm"), costume_parts[Outfits.SUIT][0]]:
 			node.position.y += shift
 		for arm_name in ["SwordArm", "OffArm"]:
@@ -530,42 +538,83 @@ func apply_costume(index: int):
 	for i in costume_parts.size():
 		for part in costume_parts[i]: part.visible = i == costume_index
 
-	if costume_index == Outfits.SUIT:
-		suit_cycle = 0.
-		suit_travel = Vector3.ZERO
-		pose_suit(0.)
+	gait_cycle = 0.
+	walk_vector = Vector2.ZERO
+	pose_legs(0.)
 
-func pose_suit(attack: float):
+func advance_gait(velocity: Vector3, dt: float):
+	var local := (hero.basis.inverse()*velocity).slide(Vector3.UP).limit_length(run_speed())
+	var speed := local.length()
+	var travel := Vector2(local.x,-local.z).normalized()
+	walk_vector = walk_vector.move_toward(travel*minf(speed/2.2,1.),dt*10.)
+	var fast := clampf((speed-4.8)/1.92,0.,1.)
+	var distance := lerpf(1.54,2.90,smoothstep(1.,4.8,speed)) + .61*fast
+	# One cycle is a pair of steps. Limit the stance length to leg reach.
+	gait_stride = move_toward(gait_stride,distance,dt*9.)
+	gait_cycle = fposmod(gait_cycle + speed*dt/gait_stride,1.)
+	stride = TAU*(gait_cycle - stance()*.5) + PI
+
+func stance() -> float:
+	# Shorter contact during a sidestep leaves room for the trailing boot.
+	return minf(.56,lerpf(.86,.51,absf(walk_vector.x))/gait_stride)
+
+func swing_arms():
 	var body: Node3D = hero.get_node("Body")
-	var moving := suit_travel.length()
-	var direction := suit_travel.normalized()
+	var moving := walk_vector.length()
+	var forward := walk_vector.y
+	var lateral := walk_vector.x
+	# Right leg forward brings the free left arm forward. The weapon arm
+	# has a shorter swing, keeping its blade on guard through each step.
+	var swing_wave := -sin(stride-.16)
+	var drive := swing_wave * forward
+	var free: Node3D = body.get_node("OffArm")
+	free.rotation = Vector3(.27*moving+.61*drive,.11*drive,-.16*moving+.12*lateral*swing_wave)
+	free_hand.position.y = -arm_length()+.095*moving+.048*drive
+	if not pistol.equipped:
+		body.get_node("SwordArm").rotation = Vector3(.10*moving-.23*drive,-.085*drive,-.13+.24*moving-.08*lateral*swing_wave)
+	var hip_y := hip_height()
+	body.rotation = Vector3(-.104*forward,.088*drive,.024*swing_wave*moving-.064*lateral)
+	var pivot := Vector3.UP*hip_y
+	body.position = pivot-body.basis*pivot
+	body.position.x += .035*cos(stride)*moving + .11*lateral*cos(2.*stride)
+	var compression := .5+.5*cos(2.*stride)
+	body.position.y -= moving*(.059+.071*compression)
+
+func hip_height() -> float:
+	return .83+LEG_EXTENSION-(Outfits.SUIT_DROP if costume_index==Outfits.SUIT else 0.)
+
+func pose_legs(attack: float):
+	var body: Node3D = hero.get_node("Body")
+	var moving := walk_vector.length()
+	var direction := Vector3(walk_vector.x,0.,-walk_vector.y).normalized()
+	var legs := suit_legs if costume_index == Outfits.SUIT else boot_legs
 	var to_body := body.transform.affine_inverse()
+	var contact := stance()
 	for i in 2:
 		var side := -1. if i == 0 else 1.
-		var phase := fposmod(suit_cycle + i*.5,1.)
-		# The planted shoe travels backwards at ground speed. On the return
-		# arc, match that velocity at lift-off and touchdown to avoid a snap.
-		var t := maxf(0.,(phase-SUIT_CONTACT)/(1.-SUIT_CONTACT))
-		var offset := SUIT_STRIDE*(SUIT_CONTACT*.5-phase+smoothstep(0.,1.,t))
+		var phase := fposmod(gait_cycle + i*.5,1.)
+		var t := maxf(0.,(phase-contact)/(1.-contact))
+		# Travel backwards at ground speed while planted. Recover with
+		# the heel tucked under the knee before reaching for the next step.
+		var offset := gait_stride*(contact*.5-phase+smoothstep(0.,1.,t))
 		var lift := sin(PI*t)*sin(PI*t)*moving
-		var foot := Vector3(side*.17,Outfits.ANKLE,side*.045) + direction*offset*moving
-		# Shorten lateral cross-steps before the shoes overlap.
-		if foot.x*side < .125:
-			foot.z -= (.125 - side*foot.x)*.5
-			foot.x = side*.125
-		foot.y += lift*(.19+.065*cos(PI*t))
-		var hip := body.transform * Vector3(side*.17,.83+LEG_EXTENSION-Outfits.SUIT_DROP,0.)
-		var pitch := -lift*(.27+.44*cos(PI*t))
-		# Roll over the toe at takeoff without driving the sole below the ground.
-		foot.y = maxf(foot.y,Outfits.ANKLE + maxf(-.29*sin(pitch),.13*sin(pitch)))
+		var width := .17+.21*absf(walk_vector.x)
+		var foot := Vector3(side*width,Outfits.ANKLE,side*.035) + direction*offset*moving
+		if foot.x*side < .115:
+			foot.z -= (.115-side*foot.x)*.48
+			foot.x = side*.115
+		var pitch := -lift*(.40+.65*cos(PI*t))*direction.dot(Vector3.FORWARD)
+		foot.y += lift*(.31+.14*cos(PI*t))
+		foot.y = maxf(foot.y,Outfits.ANKLE*cos(pitch)+maxf(-.29*sin(pitch),.15*sin(pitch)))
+		var hip := body.transform * Vector3(side*.17,hip_height(),0.)
 		if attack > 0.:
 			var leg: Node3D = body.get_node("LegL" if i == 0 else "LegR")
 			var planted := hip - body.basis * leg.basis.y.normalized() * (hip.y-Outfits.ANKLE)
 			planted.y = Outfits.ANKLE
 			foot = foot.lerp(planted,attack)
 			pitch *= 1.-attack
-		Outfits.pose_leg(suit_legs[i],hip,foot,pitch)
-		var thigh: Node3D = suit_legs[i][0]
+		Outfits.pose_leg(legs[i],hip,foot,pitch)
+		var thigh: Node3D = legs[i][0]
 		thigh.transform = to_body*thigh.transform
 
 func outfit_power(kind: int) -> float:
@@ -707,6 +756,8 @@ func continue_home():
 func begin(with_story := false, with_hard := false, with_perfect := false, returning := false):
 	reset_home()
 	stride = 0.
+	gait_cycle = 0.
+	gait_stride = 2.90
 	walk_vector = Vector2.ZERO
 	dash_left=0.
 	dash_cooldown=0.
@@ -1902,23 +1953,20 @@ func tick_run(dir: Vector3, dt: float):
 			facing = dir
 			face(hero, facing, dt)
 	var ground_speed := minf(speed.length(), pace)
-	if costume_index == Outfits.SUIT:
-		suit_cycle = fposmod(suit_cycle + ground_speed*dt/SUIT_STRIDE,1.)
-		stride = TAU*suit_cycle + PI*(.5-SUIT_CONTACT)
-	else:
-		stride += ground_speed * dt * (10.0 / 4.8)
-	var local_speed := hero.basis.inverse() * speed
-	var movement := Vector2(local_speed.x, -local_speed.z).limit_length(4.8) / 4.8
-	walk_vector = walk_vector.move_toward(movement, dt * 12.)
+	advance_gait(speed,dt)
 	stealth(dir, dt)
 	var step := sin(stride) * walk_vector
 	cut.step = step
 	pose(hero, step.y, 0., 0., 0., step.x)
 	advance_cut(dt)
-	if costume_index == Outfits.SUIT:
-		suit_travel = Vector3(walk_vector.x,0.,-walk_vector.y)
-		var attack := sin(PI*clampf(swing/cut.duration,0.,1.)) if swing > 0. else 0.
-		pose_suit(attack)
+	if swing <= 0.:
+		swing_arms()
+	else:
+		hero.get_node("Body/OffArm").rotation.y = 0.
+		hero.get_node("Body/OffArm").rotation.z = 0.
+		free_hand.position.y = -arm_length()
+	var attack := sin(PI*clampf(swing/cut.duration,0.,1.)) if swing > 0. else 0.
+	pose_legs(attack)
 	if swing <= 0. and not pistol.equipped:
 		Cut.idle_guard(pistol.sword,hero,self,dt)
 		Cut.clear_walls(pistol.sword,hero,self)
@@ -1977,12 +2025,10 @@ func _physics_process(dt):
 	elif mode == "ascension": story.tick_ascension(dt)
 	elif mode == "ending": story.tick_ending(dt)
 	elif mode == "home_scene": home.scene_tick(dt)
-	if costume_index == Outfits.SUIT and mode in ["home_scene","ending","ascension"]:
-		var local_delta := hero.basis.inverse()*(hero.position-scene_start)
-		var distance := minf(Vector2(local_delta.x,local_delta.z).length(),4.8*dt)
-		suit_cycle = fposmod(suit_cycle + distance/SUIT_STRIDE,1.)
-		suit_travel = suit_travel.move_toward(local_delta.slide(Vector3.UP).limit_length(4.8*dt)/maxf(.00001,4.8*dt),dt*12.)
-		pose_suit(0.)
+	if mode in ["home_scene","ending","ascension"]:
+		advance_gait((hero.position-scene_start)/maxf(dt,.00001),dt)
+		if mode == "ending" and not walk_vector.is_zero_approx(): swing_arms()
+		pose_legs(0.)
 	if mode in ["run", "ending"]: camera_view(dt)
 
 func _process(dt):
@@ -1991,9 +2037,10 @@ func _process(dt):
 		camera_view(dt)
 		update_outfit_controls(get_local_mouse_position(), dt)
 		pose(hero, 0.0, sin(clock * 1.8) * 0.09, 0.0, 0.0)
-		if costume_index == Outfits.SUIT:
-			suit_travel = Vector3.ZERO
-			pose_suit(0.)
+		walk_vector = Vector2.ZERO
+		free_hand.position.y = -arm_length()
+		hero.get_node("Body/OffArm").rotation = Vector3.ZERO
+		pose_legs(0.)
 		coat.update_motion(Vector3.ZERO, clock, dt)
 	update_sleeve_joints()
 	hud.queue_redraw()
